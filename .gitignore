@@ -1,0 +1,13 @@
+# Secrets — never commit
+travel-calendar/credentials.json
+travel-calendar/token.json
+travel-calendar/settings.json
+.gkey
+# Family data stays out of this PUBLIC repo; it lives in Google Calendar
+travel-calendar/trips.json
+travel-calendar/family.json
+travel-calendar/*.ics
+docs/family-data.js
+docs/photos/
+tools/art/raw/
+__pycache__/

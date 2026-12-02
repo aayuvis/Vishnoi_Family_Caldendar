@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="ivory">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Vishnoi Family Calendar</title>
+<link rel="icon" href="crest.png" type="image/png">
+<link rel="apple-touch-icon" href="crest-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="logo" src="crest.png" alt=""><div><b>Vishnoi</b><span class="muted small">family calendar</span></div></div>
+  <div class="pills" role="group" aria-label="Theme">
+    <button data-theme-pick="ivory" title="Ivory">◐<span> Ivory</span></button>
+    <button data-theme-pick="heritage" title="Heritage">◆<span> Heritage</span></button>
+    <button data-theme-pick="slate" title="Slate">▣<span> Slate</span></button>
+    <button data-theme-pick="midnight" title="Midnight">☾<span> Midnight</span></button>
+  </div>
+  <div class="top-r">
+    <span id="status" class="status muted small"></span>
+    <button id="signin" class="btn ghost sm" hidden>Sign in with Google</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
+    <button id="addBtn" class="btn gold sm" title="New event (N)">＋ Add</button>
+  </div>
+</header>
+
+<main>
+  <section id="hero" class="hero" aria-label="The Vishnoi family"></section>
+  <section id="now" class="now" aria-label="Right now"></section>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-view="month">📅 Month</button>
+    <button role="tab" data-view="agenda">🗒️ Agenda</button>
+    <button role="tab" data-view="ahana">🌟 Ahana</button>
+    <span class="grow"></span>
+    <div id="who" class="who" role="group" aria-label="Show"></div>
+  </nav>
+
+  <section id="view"></section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+<input type="file" id="icsFile" accept=".ics,text/calendar" hidden>
+
+<script src="config.js"></script>
+<script src="family-data.js" onerror="window.FAMILY_SEED=null"></script>
+<script src="app.js"></script>
+</body>
+</html>

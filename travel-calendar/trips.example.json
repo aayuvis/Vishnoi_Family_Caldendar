@@ -1,0 +1,28 @@
+[
+ {
+  "id": "conf-2027",
+  "title": "Example conference trip",
+  "allDay": true,
+  "start": "2027-05-10",
+  "end": "2027-05-12",
+  "location": "Chicago, IL",
+  "notes": "All-day: end is the LAST day (inclusive).",
+  "invite": true
+ },
+ {
+  "id": "xx123-2027-05-10",
+  "title": "✈ XX 123 LAX → ORD",
+  "allDay": false,
+  "start": "2027-05-10T08:00:00",
+  "startTz": "America/Los_Angeles",
+  "end": "2027-05-10T14:05:00",
+  "endTz": "America/Chicago",
+  "location": "LAX",
+  "notes": "Timed: local time + IANA zone at each end.",
+  "reminders": [
+   1440,
+   180
+  ],
+  "invite": true
+ }
+]

@@ -1,0 +1,33 @@
+{
+ "calendar": "Vishnoi Family",
+ "events": [
+  {
+   "id": "child-contest-2027",
+   "person": "ahana",
+   "kind": "milestone",
+   "title": "Ahana · Example contest",
+   "allDay": true,
+   "start": "2027-03-18",
+   "end": "2027-03-18",
+   "notes": ""
+  },
+  {
+   "id": "amrita-trip-2027",
+   "person": "amrita",
+   "kind": "travel",
+   "title": "Amrita · Example work trip",
+   "allDay": true,
+   "start": "2027-04-05",
+   "end": "2027-04-07",
+   "location": "New York, NY"
+  }
+ ],
+ "wins": [
+  {
+   "person": "ahana",
+   "title": "Example win",
+   "icon": "🏅"
+  }
+ ],
+ "inProgress": []
+}
