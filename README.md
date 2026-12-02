@@ -16,7 +16,8 @@ Painted with Gemini (`tools/art/gen_crest.py`, no lettering; the motto is set in
 show **Agra**'s marble dome, the **Konark** sun wheel for Odisha, **Bhopal**, the city of lakes, and
 **California**'s golden poppy. At the centre, a **diya over an open book** stands for two IITians. In the
 wreath, **German oak** (the years in Germany) and California poppies (where Ahana was born). On top sits
-a compass star for the travellers. Motto: *Vasudhaiva Kutumbakam*, the world is one family.
+a compass star for the travellers. Motto: **प्रज्ञा · श्रम · स्नेह** (*Prajñā · Śrama · Sneha*):
+*think wisely, work hard, care for one another*.
 
 ## Privacy model (this repo is public)
 

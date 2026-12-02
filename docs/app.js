@@ -303,14 +303,16 @@
   let photoIx = 0, photoTimer = null;
   const CREST = "The Vishnoi crest — Agra's marble dome · the Konark sun wheel (Odisha) · Bhopal, city of lakes · "
     + "California's golden poppy · at the heart, a diya over an open book: two IITians · German oak and California poppies "
-    + "in the wreath · the compass star of the travellers · motto: Vasudhaiva Kutumbakam, the world is one family.";
+    + "in the wreath · the compass star of the travellers · motto: प्रज्ञा · श्रम · स्नेह (Prajñā · Śrama · Sneha) — think wisely, work hard, care for one another.";
   function renderHero() {
     const ph = photos(), el = $("#hero");
     el.classList.toggle("nophoto", !ph.length);
-    el.innerHTML = ph.map((src, i) => `<div class="ph${i === photoIx % ph.length ? " on" : ""}" style="background-image:url('${src}')"></div>`).join("") +
+    // a photo is a data URL, or {src, pos} where pos is the CSS focus that keeps everyone in frame
+    el.innerHTML = `<div class="frame">` + ph.map((p, i) => { const src = p.src || p, pos = p.pos || "50% 35%";
+      return `<div class="ph${i === photoIx % ph.length ? " on" : ""}" style="background-image:url('${src}');background-position:${pos}"></div>`; }).join("") + `</div>` +
       `<div class="in"><img class="crest" src="crest.png" alt="Vishnoi family crest" title="${esc(CREST)}"><div><h1>The Vishnoi Family</h1>
-       <div class="motto">Vasudhaiva Kutumbakam — the world is one family</div><p>Irvine, California · ${fmtDate(todayISO(), { weekday: "long", month: "long", year: "numeric" })}</p></div></div>` +
-      (ph.length > 1 ? `<div class="dots">${ph.map((_, i) => `<button data-photo="${i}" aria-label="Photo ${i + 1}" aria-pressed="${i === photoIx % ph.length}"></button>`).join("")}</div>` : "");
+       <div class="motto"><span lang="sa">प्रज्ञा · श्रम · स्नेह</span> — think wisely, work hard, care for one another</div><p>Irvine, California · ${fmtDate(todayISO(), { weekday: "long", month: "long", year: "numeric" })}</p></div></div>` +
+      (ph.length > 1 ? `<div class="dots" style="right:14px">${ph.map((_, i) => `<button data-photo="${i}" aria-label="Photo ${i + 1}" aria-pressed="${i === photoIx % ph.length}"></button>`).join("")}</div>` : "");
     clearInterval(photoTimer);
     if (ph.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) photoTimer = setInterval(() => showPhoto(photoIx + 1), 8000);
   }
@@ -404,7 +406,7 @@
         <select data-cal="${esc(c.id)}"><option value="">Hidden</option>${Object.entries(PEOPLE).map(([k, p]) => `<option value="${k}" ${extra[c.id] === k ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("") || '<p class="muted small">None.</p>'}</div>` : ""}
       <div class="note"><b>The crest.</b> ${esc(CREST.replace(/^The Vishnoi crest — /, ""))}</div>
       <div><b class="small">Family photos</b><p class="muted small">Shown in the banner. Kept on this device only — never uploaded or committed.</p>
-        <div class="thumbs">${pref.get("photos", []).map((p, i) => `<figure><img src="${p}" alt=""><button type="button" data-rmphoto="${i}" aria-label="Remove photo">✕</button></figure>`).join("")}</div>
+        <div class="thumbs">${pref.get("photos", []).map((p, i) => `<figure><img src="${p.src || p}" alt=""><button type="button" data-rmphoto="${i}" aria-label="Remove photo">✕</button></figure>`).join("")}</div>
         <label class="btn ghost sm" style="flex-direction:row;margin-top:6px;align-self:flex-start">＋ Add photos<input type="file" accept="image/*" multiple hidden data-addphotos></label></div>
       <div><b class="small">Files</b><div class="seg" style="margin-top:6px"><button type="button" class="btn ghost sm" data-export>⬇️ Export .ics (people shown)</button>
         <button type="button" class="btn ghost sm" data-import>⬆️ Import .ics</button></div>
