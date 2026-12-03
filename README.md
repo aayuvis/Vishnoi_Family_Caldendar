@@ -2,11 +2,13 @@
 
 One shared calendar for the family: **Aayush's travel**, **Amrita's travel and key activities**, and
 **Ahana's milestones** (contests, school breaks, wins). It's a web app in the spirit of Bizzing Schedule,
-with a grown-up finish: four themes, a family crest and a photo banner.
+with a grown-up finish: a month view where trips run as single bars across their days, an agenda, Ahana's
+milestones, an "at a glance" column (who's where, what's next, school days missed), the family crest, and four
+themes (Ivory, Heritage, Slate, Midnight — in Settings).
 
 | Part | What it is |
 |---|---|
-| [`docs/`](docs/) | The web app, served by GitHub Pages. It shows Month, Agenda and Ahana views, a "right now" card per person, shading for days Aayush is away, the "home cover" overlap, and `.ics` import and export. |
+| [`docs/`](docs/) | The web app, served by GitHub Pages. It shows Month, Agenda and Ahana views, an "at a glance" column per person, shading for days Aayush is away, the "home cover" overlap, and `.ics` import and export. |
 | [`travel-calendar/`](travel-calendar/) | `sync.py`: pushes `trips.json` and `family.json` into the shared Google calendars without creating duplicates, shares them with Amrita, and sends selected events as invites to the work calendar. |
 | [`tools/`](tools/) | `check.mjs` runs a browser check of the app; `art/` paints the crest with Gemini. |
 
@@ -22,7 +24,7 @@ a compass star for the travellers. Motto: **प्रज्ञा · श्र�
 ## Opening it: family PIN, no sign-in
 
 Open **https://aayuvis.github.io/Vishnoi_Family_Caldendar/** and enter the family PIN. The device can
-remember it. Everything loads: trips, Ahana's milestones and photos.
+remember it. Everything loads: trips and Ahana's milestones.
 
 **Editing for everyone:** paste the *family editing key* in ⚙️ Settings **once, on any device**. This is a
 fine-grained GitHub token for **this repository only**, with permission **Contents: read and write**.

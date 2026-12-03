@@ -21,7 +21,11 @@ for (const [label, vp] of [["desktop", { width: 1280, height: 900 }], ["phone", 
   ok(away.includes("2026-12-06") && away.includes("2026-12-27") && !away.includes("2026-12-05") && !away.includes("2026-12-28"), `Aayush away Dec 6–27 (${away[0]}…${away.at(-1)})`);
   // February 2027: Vegas 1–3, Sydney 13–20, flights
   await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowRight");
-  const feb = await p.$$eval(".day", d => Object.fromEntries(d.map(x => [x.dataset.day, [...x.querySelectorAll(".ev")].map(e => e.title)])));
+  // bars span days: expand each bar's from..to into the days it covers
+  const feb = await p.$$eval(".day", (d, bars) => { const m = Object.fromEntries(d.map(x => [x.dataset.day, []]));
+    for (const b of document.querySelectorAll(".ev[data-from]")) for (const k of Object.keys(m)) if (k >= b.dataset.from && k <= b.dataset.to) m[k].push(b.title);
+    return m; });
+  ok(await p.$$eval(".ev", e => e.filter(x => /Sydney trip/.test(x.title)).length) <= 2, "a trip is one bar per week, not one chip per day");
   ok(feb["2027-02-01"].some(t => /Vegas/.test(t)) && feb["2027-02-03"].some(t => /Vegas/.test(t)) && !feb["2027-02-04"].some(t => /Vegas/.test(t)), "Vegas Feb 1–3");
   ok(feb["2027-02-13"].some(t => /Sydney trip/.test(t)) && feb["2027-02-20"].some(t => /Sydney trip/.test(t)) && !feb["2027-02-21"].some(t => /Sydney trip/.test(t)), "Sydney Feb 13–20");
   ok(feb["2027-02-11"].some(t => /UA 839/.test(t)), "UA 839 on Thu 11 Feb (LA)");
@@ -47,7 +51,7 @@ for (const [label, vp] of [["desktop", { width: 1280, height: 900 }], ["phone", 
   ok((await p.$$eval(".ev", e => e.map(x => x.title))).includes("Amrita · Test offsite"), "add event (device mode)");
   // themes
   for (const t of ["ivory", "heritage", "slate", "midnight"]) {
-    await p.click(`[data-theme-pick=${t}]`); await p.keyboard.press(label === "phone" ? "1" : "1");
+    await p.click("#settingsBtn"); await p.click(`[data-theme-pick=${t}]`); await p.click("#dlgBody button[value=close]"); await p.keyboard.press("1");
     await p.evaluate(() => { window.__vfc.S.cursor = "2026-12-01"; }); await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowLeft");
     await p.screenshot({ path: `${out}/${label}-${t}.png`, fullPage: label === "desktop" });
   }

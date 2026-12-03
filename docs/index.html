@@ -4,45 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#FAF8F4">
 <title>Vishnoi Family Calendar</title>
 <link rel="icon" href="crest.png" type="image/png">
 <link rel="apple-touch-icon" href="crest-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700;800&family=Tiro+Devanagari+Sanskrit:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700&family=Tiro+Devanagari+Sanskrit&display=swap">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 7.5V12l3 2"/></symbol>
+</svg>
+
 <header class="top">
-  <div class="brand"><img class="logo" src="crest.png" alt=""><div><b>Vishnoi</b><span class="muted small">family calendar</span></div></div>
-  <div class="pills" role="group" aria-label="Theme">
-    <button data-theme-pick="ivory" title="Ivory">◐<span> Ivory</span></button>
-    <button data-theme-pick="heritage" title="Heritage">◆<span> Heritage</span></button>
-    <button data-theme-pick="slate" title="Slate">▣<span> Slate</span></button>
-    <button data-theme-pick="midnight" title="Midnight">☾<span> Midnight</span></button>
-  </div>
+  <a class="brand" href="./" aria-label="Vishnoi family calendar — home">
+    <img class="logo" src="crest.png" alt="">
+    <span class="wordmark"><b>Vishnoi</b><small>Family Calendar</small></span>
+  </a>
+  <nav class="views" role="tablist" aria-label="View">
+    <button role="tab" data-view="month">Month</button>
+    <button role="tab" data-view="agenda">Agenda</button>
+    <button role="tab" data-view="ahana">Ahana</button>
+  </nav>
   <div class="top-r">
-    <span id="status" class="status muted small"></span>
     <button id="signin" class="btn ghost sm" hidden>Sign in with Google</button>
-    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
-    <button id="addBtn" class="btn gold sm" title="New event (N)">＋ Add</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
+    <button id="addBtn" class="btn primary" title="New event (N)"><svg class="i"><use href="#i-plus"/></svg><span>New event</span></button>
   </div>
 </header>
 
-<main>
-
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-view="month">📅 Month</button>
-    <button role="tab" data-view="agenda">🗒️ Agenda</button>
-    <button role="tab" data-view="ahana">🌟 Ahana</button>
-    <span class="grow"></span>
-    <div id="who" class="who" role="group" aria-label="Show"></div>
-  </nav>
-
-  <section id="view"></section>
-
-  <section id="now" class="now below" aria-label="Right now"></section>
+<main class="layout">
+  <div class="primary-col">
+    <div class="toolbar">
+      <div id="nav" class="nav"></div>
+      <div id="who" class="who" role="group" aria-label="Show people"></div>
+    </div>
+    <section id="view"></section>
+  </div>
+  <aside id="now" class="side" aria-label="At a glance"></aside>
 </main>
 
+<div id="status" class="toast" role="status" aria-live="polite"></div>
 <dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
 <input type="file" id="icsFile" accept=".ics,text/calendar" hidden>
 

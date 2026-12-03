@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const C = window.FAMILY_CONFIG, HOME = C.homeTz, PEOPLE = C.people;
-  const KINDS = { travel: "✈️ Travel", activity: "🎯 Activity", milestone: "🏆 Milestone", deadline: "⏰ Deadline", school: "🏫 School" };
+  const KINDS = { travel: "Travel", activity: "Activity", milestone: "Milestone", deadline: "Deadline", school: "School" };
   const API = "https://www.googleapis.com/calendar/v3";
   const SCOPE = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly";
   const $ = (s, el = document) => el.querySelector(s);
@@ -89,7 +89,8 @@
   }
   const visible = () => S.events.filter(e => S.shown.has(e.person));
   const on = (e, iso) => { const [a, b] = span(e); return a <= iso && iso <= b; };
-  const sortKey = e => e.allDay ? Date.parse(e.start + "T00:00:00Z") - 864e5 : e.startMs;
+  // all-day sorts just before the first timed event of its (home-zone) day
+  const sortKey = e => e.allDay ? (e._sk ??= zoned(e.start + "T00:00", HOME) - 1) : e.startMs;
   const isAway = iso => S.events.some(e => e.person === "aayush" && e.kind === "travel" && on(e, iso));
 
   // ── local store (this device only) ────────────────────────────────────────
@@ -188,7 +189,7 @@
       headers: { ...(token() ? { Authorization: "Bearer " + token() } : {}), Accept: "application/vnd.github+json", ...(body ? { "Content-Type": "application/json" } : {}) } });
     if (method === "GET" && r.status === 404) return null;
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const err = new Error(r.status === 401 || r.status === 403 ? "The family editing key isn't valid any more — add a fresh one in ⚙️ Settings." : (j.message || r.statusText)); err.status = r.status; throw err; }
+    if (!r.ok) { const err = new Error(r.status === 401 || r.status === 403 ? "The family editing key isn't valid any more — add a fresh one in Settings." : (j.message || r.statusText)); err.status = r.status; throw err; }
     return j;
   }
   async function sharedKey(saltB64, iter) {
@@ -211,12 +212,12 @@
     S.events = occurrences(events.map(x => fromSeed(x, "shared")));
     S.wins = window.FAMILY_SEED?.wins || []; S.inProgress = window.FAMILY_SEED?.inProgress || [];
     S.mode = "shared";
-    status(token() ? "Shared with the family · " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "View only — add the editing key in ⚙️ Settings");
+    status(token() ? "Shared with the family · " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "View only — add the editing key in Settings", true);
     render();
   }
   /** read the latest, apply one change, write it back; on a clash with someone else's save, redo on theirs */
   async function mutate(change) {
-    if (!token()) throw new Error("Saving for everyone isn't switched on yet — add the family editing key in ⚙️ Settings (once, on any device).");
+    if (!token()) throw new Error("Saving for everyone isn't switched on yet — add the family editing key in Settings (once, on any device).");
     for (let attempt = 0; attempt < 4; attempt++) {
       const { events, sha } = await readShared();
       if (!shared.salt) { shared.salt = b64enc(crypto.getRandomValues(new Uint8Array(16))); shared.key = null; }
@@ -264,8 +265,20 @@
   }
 
   // ── rendering ─────────────────────────────────────────────────────────────
-  const pc = p => `--pc: var(--p-${p})`;
-  function status(t) { $("#status").textContent = t || ""; }
+  const pc = p => `--pc: var(--p-${PEOPLE[p] ? p : "family"})`;
+  const icon = (n, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const phone = matchMedia("(max-width: 760px)");
+  let toastT = 0;
+  /** a toast for things worth saying; quiet ones (background sync) only update the text */
+  function status(t, quiet = false) {
+    const el = $("#status"); el.textContent = t || ""; clearTimeout(toastT);
+    el.classList.toggle("on", !!t && !quiet);
+    if (t && !quiet) toastT = setTimeout(() => el.classList.remove("on"), 4500);
+  }
+  const monthLabel = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  const dayLong = iso => fmtDate(iso, { weekday: "long", month: "long" });
+  const shortTime = ms => new Date(ms).toLocaleTimeString("en-US", { timeZone: HOME, hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(/ ([AP])M/, (_, x) => x.toLowerCase());
+  const plain = (e, p) => p && p !== "family" ? e.title.replace(new RegExp("^" + PEOPLE[p].name + " · "), "") : e.title;
 
   function whenText(e, long = false) {
     if (e.allDay) {
@@ -276,140 +289,160 @@
     const a = `${fmtTime(e.startMs, e.startTz)} (${city(e.startTz)})`, b = `${fmtTime(e.endMs, e.endTz)} (${city(e.endTz)})`;
     return `${a} → ${b}`;
   }
+  function countdown(iso) { const n = daysBetween(todayISO(), iso); return n === 0 ? "today" : n === 1 ? "tomorrow" : n < 0 ? "now" : `in ${n} days`; }
 
-  function renderNow() {
-    const t = todayISO(), out = [];
-    for (const [k, p] of Object.entries(PEOPLE)) {
-      if (k === "family") continue;
-      const mine = S.events.filter(e => e.person === k).sort((a, b) => sortKey(a) - sortKey(b));
-      const cur = mine.find(e => on(e, t) && e.kind !== "school" && !e.yearly);
-      const next = mine.find(e => span(e)[0] > t);
-      const where = cur ? `${esc(cur.title)}` + (cur.allDay && cur.end > t ? ` · until ${fmtDate(cur.end)}` : "") : (k === "aayush" && isAway(t) ? "Travelling" : "Home · Irvine");
-      const nextTxt = next ? `Next: <b>${esc(next.title)}</b> <span class="count">${countdown(span(next)[0])}</span>` : `<span class="muted">Nothing coming up yet</span>`;
-      out.push(`<div class="card" style="${pc(k)}"><div class="who-line"><span>${p.emoji}</span><b>${esc(p.name)}</b></div>
-        <div class="where">${where}</div><div class="next">${nextTxt}</div></div>`);
-    }
-    // the "so what" — first: is the whole family away (house empty, school days missed)?
+  // ── the side column: what matters this week, per person, and what's next ──
+  function renderSide() {
+    const t = todayISO();
+    let alert = "";
+    // first: is the whole family away (house empty, school days missed)?
     const trip = S.events.filter(e => e.person === "amrita" && e.kind === "travel" && e.allDay && e.end >= t).sort((a, b) => a.start.localeCompare(b.start))[0];
     const allAway = trip && [trip.start, trip.end].every(d => ["aayush", "ahana"].every(p => S.events.some(x => x.person === p && x.kind === "travel" && on(x, d))));
     if (allAway) {
-      let missed = [];
+      const missed = [];
       for (let d = trip.start; d <= trip.end; d = addDays(d, 1)) {
         const wd = new Date(d + "T12:00:00Z").getUTCDay();
         if (wd && wd < 6 && !S.events.some(x => x.person === "ahana" && x.kind === "school" && on(x, d))) missed.push(d);
       }
-      out.push(`<div class="card" style="${pc("family")}"><div class="who-line"><span>🇦🇺</span><b>Family vacation</b></div>
-        <div class="where">All away ${fmtDate(trip.start)} – ${fmtDate(trip.end)} <span class="count">${countdown(trip.start)}</span></div>
-        <div class="next">House empty — mail, plants, security.${missed.length ? ` Ahana misses <b>${missed.length} school day${missed.length > 1 ? "s" : ""}</b> (${fmtDate(missed[0])} – ${fmtDate(missed.at(-1))}): tell the teacher.` : ""}</div></div>`);
-      $("#now").innerHTML = out.join(""); return;
+      alert = `<div class="alert"><h3>Family vacation <span class="count">${countdown(trip.start)}</span></h3>
+        <div class="when">${fmtDate(trip.start)} – ${fmtDate(trip.end)} · ${esc(trip.location || "away")}</div>
+        <ul><li>House empty — mail hold, plants, security.</li>
+        ${missed.length ? `<li>Ahana misses <b>${missed.length} school day${missed.length > 1 ? "s" : ""}</b> (${fmtDate(missed[0])} – ${fmtDate(missed.at(-1))}) — tell the teacher.</li>` : ""}</ul></div>`;
+    } else {
+      const away = S.events.filter(e => e.person === "aayush" && e.kind === "travel" && e.allDay && e.end >= t).sort((a, b) => a.start.localeCompare(b.start))[0];
+      if (away) {
+        const school = S.events.filter(e => e.person === "ahana" && e.kind === "school" && e.allDay && e.start <= away.end && e.end >= away.start);
+        alert = `<div class="alert"><h3>Home cover <span class="count">${countdown(away.start)}</span></h3>
+          <div class="when">Aayush away ${fmtDate(away.start)} – ${fmtDate(away.end)}</div>
+          <ul><li>${school.length ? `Overlaps ${esc(plain(school[0], "ahana"))} (from ${fmtDate(school[0].start)})` : "No school breaks overlap"}</li></ul></div>`;
+      }
     }
-    // otherwise: who's solo-parenting when
-    const away = S.events.filter(e => e.person === "aayush" && e.kind === "travel" && e.allDay && e.end >= t).sort((a, b) => a.start.localeCompare(b.start))[0];
-    if (away) {
-      const school = S.events.filter(e => e.person === "ahana" && e.kind === "school" && e.allDay && e.start <= away.end && e.end >= away.start);
-      out.push(`<div class="card" style="${pc("family")}"><div class="who-line"><span>🏠</span><b>Home cover</b></div>
-        <div class="where">Aayush away ${fmtDate(away.start)} – ${fmtDate(away.end)}</div>
-        <div class="next">${school.length ? `Overlaps <b>${esc(school[0].title.replace(/^Ahana · /, ""))}</b> (${fmtDate(school[0].start)} on)` : "No school breaks overlap"}</div></div>`);
-    }
-    $("#now").innerHTML = out.join("");
+    const people = Object.entries(PEOPLE).filter(([k]) => k !== "family").map(([k, p]) => {
+      const mine = S.events.filter(e => e.person === k).sort((a, b) => sortKey(a) - sortKey(b));
+      const cur = mine.find(e => on(e, t) && e.kind !== "school" && !e.yearly);
+      const next = mine.find(e => span(e)[0] > t);
+      const where = cur ? esc(plain(cur, k)) + (cur.allDay && cur.end > t ? ` · until ${fmtDate(cur.end)}` : "") : k === "aayush" && isAway(t) ? "Travelling" : "Home · Irvine";
+      return `<div class="person" style="${pc(k)}"><span class="avatar">${esc(p.name[0])}</span><div><b>${esc(p.name)}</b><div class="where">${where}</div>
+        <div class="next">${next ? `Next: ${esc(plain(next, k))} · ${countdown(span(next)[0])}` : "Nothing coming up yet"}</div></div></div>`;
+    }).join("");
+    const up = visible().filter(e => span(e)[0] >= t).sort((a, b) => sortKey(a) - sortKey(b)).slice(0, 6).map(e => {
+      const d = span(e)[0];
+      return `<button data-key="${esc(e.key)}" style="${pc(e.person)}"><span class="d"><b>${+d.slice(8)}</b><span>${new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}</span></span>
+        <span><span class="t"><span class="dot"></span><span>${esc(e.title)}</span></span><span class="s">${e.allDay ? (e.start === e.end ? dowShort(d) : `${daysBetween(e.start, e.end) + 1} days`) : shortTime(e.startMs)} · ${countdown(d)}</span></span></button>`;
+    }).join("");
+    $("#now").innerHTML = `<section><span class="eyebrow">At a glance</span><div style="display:flex;flex-direction:column;gap:12px">${alert}<div class="people">${people}</div></div></section>
+      ${up ? `<section><span class="eyebrow">Coming up</span><div class="up">${up}</div></section>` : ""}
+      <div class="motto"><img src="crest.png" alt="" title="${esc(CREST)}"><div><div class="sa" lang="sa">प्रज्ञा · श्रम · स्नेह</div><div class="en">think wisely, work hard, care for one another</div></div></div>`;
   }
-  function countdown(iso) { const n = daysBetween(todayISO(), iso); return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`; }
 
+  function renderNav() {
+    const title = { month: (() => { const [m, y] = monthLabel(S.cursor).split(" "); return `${m} <span>${y}</span>`; })(), agenda: "Coming up", ahana: "Ahana" }[S.view];
+    $("#nav").innerHTML = `<h2>${title}</h2>` + (S.view === "month" ? `<button class="icon-btn" data-nav="-1" aria-label="Previous month">${icon("left")}</button>
+      <button class="btn ghost sm" data-nav="0">Today</button><button class="icon-btn" data-nav="1" aria-label="Next month">${icon("right")}</button>` : "");
+    $("#who").hidden = S.view === "ahana";
+  }
   function renderWho() {
     $("#who").innerHTML = Object.entries(PEOPLE).map(([k, p]) =>
-      `<button class="chip" style="${pc(k)}" data-person="${k}" aria-pressed="${S.shown.has(k)}">${p.emoji} ${esc(p.name)}</button>`).join("");
+      `<button class="chip" style="${pc(k)}" data-person="${k}" aria-pressed="${S.shown.has(k)}"><span class="dot"></span>${esc(p.name)}</button>`).join("");
   }
 
+  /** one week's events as bars: clipped to the week, stacked into lanes (longest first) */
+  function weekBars(ws, evs) {
+    const we = addDays(ws, 6), lanes = [];
+    const items = evs.filter(e => { const [a, b] = span(e); return a <= we && b >= ws; }).map(e => {
+      const [a, b] = span(e), s = a < ws ? ws : a, t = b > we ? we : b;
+      return { e, s, t, c0: daysBetween(ws, s), n: daysBetween(s, t) + 1, l: a < ws, r: b > we };
+    }).sort((x, y) => x.c0 - y.c0 || y.n - x.n || sortKey(x.e) - sortKey(y.e));
+    for (const it of items) { let l = lanes.findIndex(end => end < it.c0); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = it.c0 + it.n - 1; it.lane = l; }
+    return { items, used: lanes.length };
+  }
+  function barHTML(it) {
+    const e = it.e, timed = !e.allDay && it.n === 1;
+    const cls = ["ev", timed && "timed", e.tbc && "tbc", it.l && "l", it.r && "r"].filter(Boolean).join(" ");
+    return `<button class="${cls}" style="${pc(e.person)};grid-column:${it.c0 + 1} / span ${it.n};grid-row:${it.lane + 2}" data-key="${esc(e.key)}" data-from="${it.s}" data-to="${it.t}" title="${esc(e.title)}">`
+      + (timed ? `<span class="dot"></span>` : "") + (!e.allDay && !it.l ? `<span class="tm">${shortTime(e.startMs)}</span>` : "") + `<span class="tx">${esc(e.title)}</span></button>`;
+  }
   function renderMonth() {
     const first = S.cursor, start = addDays(first, -new Date(first + "T12:00:00Z").getUTCDay());
-    const label = new Date(first + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-    const evs = visible().sort((a, b) => sortKey(a) - sortKey(b)), t = todayISO();
-    let cells = "";
-    for (let i = 0; i < 42; i++) {
-      const d = addDays(start, i), here = evs.filter(e => on(e, d));
-      const cls = ["day", d.slice(0, 7) !== first.slice(0, 7) && "out", d === t && "today", S.shown.has("aayush") && isAway(d) && "away"].filter(Boolean).join(" ");
-      const chips = here.slice(0, 3).map(e => `<button class="ev${e.tbc ? " tbc" : ""}" style="${pc(e.person)}" data-key="${esc(e.key)}" title="${esc(e.title)}">${esc(e.title)}</button>`).join("");
-      cells += `<div class="${cls}" data-day="${d}"><button class="num" data-add="${d}" aria-label="${fmtDate(d)} — add event">${+d.slice(8)}</button>${chips}${here.length > 3 ? `<button class="more" data-dayopen="${d}">+${here.length - 3} more</button>` : ""}</div>`;
-      if (i === 34 && addDays(start, 35).slice(0, 7) !== first.slice(0, 7)) break;
+    const last = addDays(addMonths(first, 1), -1), weeks = Math.ceil((daysBetween(start, last) + 1) / 7);
+    const evs = visible(), t = todayISO(), cap = phone.matches ? 5 : 4;
+    if (!S.sel || S.sel.slice(0, 7) !== first.slice(0, 7)) S.sel = t.slice(0, 7) === first.slice(0, 7) ? t : first;
+    let html = "";
+    for (let w = 0; w < weeks; w++) {
+      const ws = addDays(start, w * 7), { items, used } = weekBars(ws, evs), show = used <= cap ? used : cap - 1;
+      let row = "";
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(ws, i), away = S.shown.has("aayush") && isAway(d);
+        const cls = ["day", d.slice(0, 7) !== first.slice(0, 7) && "out", d === t && "today", d === S.sel && "sel", away && "away"].filter(Boolean).join(" ");
+        row += `<div class="${cls}" data-day="${d}" style="grid-column:${i + 1}"><button class="num" data-daypick="${d}" aria-label="${dayLong(d)}">${+d.slice(8)}</button>${away && (i === 0 || !isAway(addDays(d, -1))) ? icon("plane", "awaymark") : ""}</div>`;
+      }
+      for (const it of items) if (it.lane < show) row += barHTML(it);
+      if (used > show) for (let i = 0; i < 7; i++) {
+        const k = items.filter(it => it.lane >= show && it.c0 <= i && i < it.c0 + it.n).length;
+        if (k) row += `<button class="more" style="grid-column:${i + 1};grid-row:${show + 2}" data-dayopen="${addDays(ws, i)}">+${k} more</button>`;
+      }
+      html += `<div class="week" style="grid-template-rows:36px repeat(${cap}, var(--lane)) minmax(6px, 1fr)">${row}</div>`;
     }
-    $("#view").innerHTML = `<div class="mhead"><button class="icon-btn" data-nav="-1" aria-label="Previous month">‹</button><h2>${label}</h2>
-      <button class="icon-btn" data-nav="1" aria-label="Next month">›</button><button class="btn ghost sm" data-nav="0">Today</button>
-      <span class="grow"></span><span class="muted small">✈ shading = Aayush away</span></div>
-      <div class="grid">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(x => `<div class="dow">${x}</div>`).join("")}${cells}</div>`;
+    const sel = evs.filter(e => on(e, S.sel)).sort((a, b) => sortKey(a) - sortKey(b));
+    $("#view").innerHTML = `<div class="month"><div class="dows">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(x => `<div>${x}</div>`).join("")}</div>${html}</div>
+      <div class="legend"><span><span class="sw"></span>Shaded days: Aayush away</span><span>Double-click a day to add</span></div>
+      <div class="daylist"><div class="dh"><h3>${dayLong(S.sel)}</h3><button type="button" class="btn ghost sm" data-add="${S.sel}">${icon("plus")}Add</button></div>
+        ${sel.length ? `<div class="list">${sel.map(e => rowHTML(e, S.sel)).join("")}</div>` : `<div class="list empty" style="padding:22px">Nothing planned.</div>`}</div>`;
   }
 
-  function rowHTML(e) {
-    const p = PEOPLE[e.person] || PEOPLE.family;
+  function rowHTML(e, day) {
+    const p = PEOPLE[e.person] || PEOPLE.family, [a, b] = span(e), d = day || (e.allDay ? a : isoInTz(e.startMs, e.startTz)); // a flight is dated where it leaves
+    const when = e.allDay ? (a === b ? "All day" : `${fmtDate(a)} – ${fmtDate(b)} · ${daysBetween(a, b) + 1} days`) : whenText(e);
     return `<button class="row" style="${pc(e.person)}" data-key="${esc(e.key)}">
-      <div class="when">${e.allDay ? (e.start === e.end ? fmtDate(e.start) : `${fmtDate(e.start)} –<br>${fmtDate(e.end)}`) : fmtTime(e.startMs, HOME)}</div>
-      <div><div class="t">${p.emoji} ${esc(e.title)}${e.tbc ? '<span class="tag">TBC</span>' : ""}${e.invite ? '<span class="tag work">📤 work</span>' : ""}${e.src === "local" ? '<span class="tag">this device</span>' : ""}</div>
-      <div class="sub">${e.allDay ? "" : esc(whenText(e)) + "<br>"}${esc(e.location)}</div></div></button>`;
+      <div class="dt"><b>${+d.slice(8)}</b><span>${dowShort(d)}</span></div><span class="rail"></span>
+      <div><div class="t">${esc(e.title)}${e.tbc ? '<span class="tag">TBC</span>' : ""}${e.invite ? '<span class="tag work">Work cal</span>' : ""}${e.src === "local" ? '<span class="tag">This device</span>' : ""}</div>
+      <div class="sub"><span>${icon("clock")}${esc(when)}</span>${e.location ? `<span>${icon("pin")}${esc(e.location)}</span>` : ""}</div></div>
+      <span class="who-name"><span class="dot"></span>${esc(p.name)}</span></button>`;
   }
 
   function renderAgenda() {
     const t = todayISO(), horizon = addMonths(t, 15);
     const evs = visible().filter(e => span(e)[1] >= t && span(e)[0] <= horizon).sort((a, b) => sortKey(a) - sortKey(b));
     if (!evs.length) { $("#view").innerHTML = emptyHTML(); return; }
-    let html = "", month = "";
+    const groups = [];
     for (const e of evs) {
-      const m = new Date((e.allDay ? e.start : isoInTz(e.startMs, HOME)) + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-      const label = span(e)[0] < t ? "Now" : m;
-      if (label !== month) { html += `<h3>${label}</h3>`; month = label; }
-      html += rowHTML(e);
+      const label = span(e)[0] < t ? "Happening now" : monthLabel(span(e)[0]);
+      if (groups.at(-1)?.label !== label) groups.push({ label, rows: [] });
+      groups.at(-1).rows.push(rowHTML(e));
     }
-    $("#view").innerHTML = `<div class="agenda">${html}</div>`;
+    $("#view").innerHTML = `<div class="agenda">${groups.map(g => `<h3>${g.label}</h3><div class="list">${g.rows.join("")}</div>`).join("")}</div>`;
   }
 
   function renderAhana() {
     const t = todayISO();
     const up = S.events.filter(e => e.person === "ahana" && span(e)[1] >= t).sort((a, b) => sortKey(a) - sortKey(b));
-    const miles = up.map(e => { const n = daysBetween(t, span(e)[0]);
-      return `<button class="row" style="${pc("ahana")}" data-key="${esc(e.key)}"><div class="mile"><div class="big">${n <= 0 ? "now" : n}<small>${n <= 0 ? "" : n === 1 ? "day" : "days"}</small></div></div>
-        <div><div class="t">${KINDS[e.kind]?.split(" ")[0] || "🎯"} ${esc(e.title.replace(/^Ahana · /, ""))}</div><div class="sub">${esc(whenText(e))}${e.notes ? "<br>" + esc(e.notes) : ""}</div></div></button>`; }).join("");
-    const list = (arr, h) => arr.length ? `<div class="card wins"><h3>${h}</h3><ul>${arr.map(w => `<li>${esc(w.icon || "⭐")} ${esc(w.title)}</li>`).join("")}</ul></div>` : "";
-    $("#view").innerHTML = `<div class="ahana"><div><h2 style="margin-bottom:10px">Coming up for Ahana</h2>${miles || emptyHTML("Nothing yet — tap ＋ Add and pick Ahana.")}</div>
-      <div style="display:flex;flex-direction:column;gap:12px">${list(S.wins.filter(w => w.person === "ahana"), "🏅 Wins so far")}${list(S.inProgress.filter(w => w.person === "ahana"), "🌱 Working on")}
-      <div class="card small muted">Praise the effort, not the rank. Add contest, bee and school dates as they're announced; anything marked <span class="tag">TBC</span> still needs confirming.</div></div></div>`;
+    const nx = up.find(e => span(e)[0] >= t);
+    const n = e => daysBetween(t, span(e)[0]);
+    const big = e => { const k = n(e); return `<div class="big">${k <= 0 ? "now" : k}<small>${k <= 0 ? "" : k === 1 ? "day" : "days"}</small></div>`; };
+    const feature = nx ? `<div class="feature">${big(nx)}<div><span class="eyebrow">Next for Ahana</span><h2>${esc(plain(nx, "ahana"))}</h2><p>${esc(whenText(nx, true))}${nx.notes ? " · " + esc(nx.notes) : ""}</p></div></div>` : "";
+    const rows = up.map(e => `<button class="row" style="${pc("ahana")}" data-key="${esc(e.key)}">${big(e)}<span class="rail"></span>
+      <div><div class="t">${esc(plain(e, "ahana"))}${e.tbc ? '<span class="tag">TBC</span>' : ""}<span class="tag">${esc(KINDS[e.kind] || "Activity")}</span></div>
+      <div class="sub"><span>${icon("clock")}${esc(whenText(e, true))}</span></div>${e.notes ? `<div class="note-l">${esc(e.notes)}</div>` : ""}</div><span></span></button>`).join("");
+    const list = (arr, h, cls) => arr.length ? `<div class="card wins ${cls}"><span class="eyebrow">${h}</span><ul style="margin-top:8px">${arr.map(w => `<li>${esc(w.title)}</li>`).join("")}</ul></div>` : "";
+    $("#view").innerHTML = `<div class="ahana">${feature}
+      <div class="two-col">${list(S.wins.filter(w => w.person === "ahana"), "Wins so far", "")}${list(S.inProgress.filter(w => w.person === "ahana"), "Working on", "prog")}</div>
+      <div><h3 class="sec-h">Milestones &amp; dates</h3>${rows ? `<div class="list">${rows}</div>` : emptyHTML("Nothing yet — add one and pick Ahana.")}</div>
+      <p class="muted small">Praise the effort, not the rank. Add contest, bee and school dates as they're announced; anything marked TBC still needs confirming.</p></div>`;
   }
   function emptyHTML(msg) {
-    return `<div class="empty card">${msg || (S.mode === "local" && !window.FAMILY_SEED ? "Sign in with Google to see the family calendars." : "Nothing to show for the people selected.")}</div>`;
+    return `<div class="list empty">${msg || (S.mode === "local" && !window.FAMILY_SEED ? "Enter the family PIN to see the calendar." : "Nothing to show for the people selected.")}</div>`;
   }
 
-  // ── hero: crest + photos. Photos come from the private preview or are added on this device. ──
-  const photos = () => [...(window.FAMILY_SEED?.photos || []), ...pref.get("photos", [])];
-  let photoIx = 0, photoTimer = null;
   const CREST = "The Vishnoi crest — Agra's marble dome · the Konark sun wheel (Odisha) · Bhopal, city of lakes · "
     + "California's golden poppy · at the heart, a diya over an open book: two IITians · German oak and California poppies "
     + "in the wreath · the compass star of the travellers · motto: प्रज्ञा · श्रम · स्नेह (Prajñā · Śrama · Sneha) — think wisely, work hard, care for one another.";
-  function renderHero() {
-    const ph = photos(), el = $("#hero");
-    el.classList.toggle("nophoto", !ph.length);
-    // a photo is a data URL, or {src, pos} where pos is the CSS focus that keeps everyone in frame
-    el.innerHTML = `<div class="frame">` + ph.map((p, i) => { const src = p.src || p, pos = p.pos || "50% 35%";
-      return `<div class="ph${i === photoIx % ph.length ? " on" : ""}" style="background-image:url('${src}');background-position:${pos}"></div>`; }).join("") + `</div>` +
-      `<div class="in"><img class="crest" src="crest.png" alt="Vishnoi family crest" title="${esc(CREST)}"><div><h1>The Vishnoi Family</h1>
-       <div class="motto"><span lang="sa">प्रज्ञा · श्रम · स्नेह</span> — think wisely, work hard, care for one another</div><p>Irvine, California · ${fmtDate(todayISO(), { weekday: "long", month: "long", year: "numeric" })}</p></div></div>` +
-      (ph.length > 1 ? `<div class="dots" style="right:14px">${ph.map((_, i) => `<button data-photo="${i}" aria-label="Photo ${i + 1}" aria-pressed="${i === photoIx % ph.length}"></button>`).join("")}</div>` : "");
-    clearInterval(photoTimer);
-    if (ph.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) photoTimer = setInterval(() => showPhoto(photoIx + 1), 8000);
-  }
-  function showPhoto(i) {
-    const ph = photos(); if (!ph.length) return; photoIx = (i + ph.length) % ph.length;
-    document.querySelectorAll("#hero .ph").forEach((x, j) => x.classList.toggle("on", j === photoIx));
-    document.querySelectorAll("#hero .dots button").forEach((x, j) => x.setAttribute("aria-pressed", j === photoIx));
-  }
-  function resizePhoto(file) {
-    return new Promise((ok, bad) => { const img = new Image(); img.onload = () => {
-      const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas");
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(img.src); ok(c.toDataURL("image/jpeg", .8)); }; img.onerror = bad; img.src = URL.createObjectURL(file); });
-  }
 
   function render() {
     document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-selected", b.dataset.view === S.view));
-    renderWho(); renderNow(); const hero = $("#hero"); if (hero && !hero.childElementCount) renderHero();
+    renderNav(); renderWho(); renderSide();
     ({ month: renderMonth, agenda: renderAgenda, ahana: renderAhana })[S.view]();
   }
+  phone.addEventListener?.("change", () => render());
 
   // ── dialogs ───────────────────────────────────────────────────────────────
   const dlg = $("#dlg"), body = $("#dlgBody");
@@ -423,25 +456,25 @@
     const ro = !canWrite(e) || (e.src === "seed" && S.mode !== "shared");
     const sMs = e.allDay ? zoned(e.start + "T09:00", HOME) : e.startMs, eMs = e.allDay ? sMs + 36e5 : e.endMs;
     body.innerHTML = `<h2>${isNew ? "New event" : ro ? esc(e.title) : "Edit event"}</h2>
-      ${ro ? `<div class="note">${e.src === "seed" ? "From the family file. Sign in with Google to edit it in the shared calendar." : "Read-only calendar."}</div>` : ""}
+      ${ro ? `<div class="note">${e.src === "seed" ? "From the family file — read-only on this device." : "Read-only calendar."}</div>` : ""}
       ${S.mode === "local" && !ro ? `<div class="note">Saved on this device only. Open the family link to save it for everyone.</div>` : ""}
-      <fieldset ${ro ? "disabled" : ""} style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:12px">
-      <div class="seg" role="group" aria-label="Who">${Object.entries(PEOPLE).map(([k, p]) => `<button type="button" class="chip" style="${pc(k)}" data-pick-person="${k}" aria-pressed="${e.person === k}">${p.emoji} ${esc(p.name)}</button>`).join("")}</div>
-      <div class="seg" role="group" aria-label="Kind">${Object.entries(KINDS).map(([k, l]) => `<button type="button" class="chip" data-pick-kind="${k}" aria-pressed="${e.kind === k}">${l}</button>`).join("")}</div>
-      <label>Title<input type="text" name="title" required value="${esc(e.title)}" placeholder="e.g. Amrita · Client offsite, Dallas"></label>
+      <fieldset ${ro ? "disabled" : ""} style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:14px;min-width:0">
+      <input type="text" class="title-in" name="title" required value="${esc(e.title)}" placeholder="What’s happening?" aria-label="Title">
+      <div class="field"><span>Who</span><div class="seg" role="group" aria-label="Who">${Object.entries(PEOPLE).map(([k, p]) => `<button type="button" class="chip" style="${pc(k)}" data-pick-person="${k}" aria-pressed="${e.person === k}"><span class="dot"></span>${esc(p.name)}</button>`).join("")}</div></div>
+      <div class="field"><span>Type</span><div class="seg" role="group" aria-label="Type">${Object.entries(KINDS).map(([k, l]) => `<button type="button" class="chip" data-pick-kind="${k}" aria-pressed="${e.kind === k}">${l}</button>`).join("")}</div></div>
       <label class="check"><input type="checkbox" name="allDay" ${e.allDay ? "checked" : ""}> All day</label>
       <div class="two" data-allday ${e.allDay ? "" : "hidden"}><label>First day<input type="date" name="start" value="${e.allDay ? e.start : isoInTz(sMs, HOME)}"></label><label>Last day<input type="date" name="end" value="${e.allDay ? e.end : isoInTz(eMs, HOME)}"></label></div>
       <div data-timed ${e.allDay ? "hidden" : ""} style="display:flex;flex-direction:column;gap:10px">
         <div class="two"><label>Starts (local time there)<input type="datetime-local" name="startLocal" value="${localInput(sMs, e.startTz || HOME)}"></label><label>Time zone${tzSelect("startTz", e.startTz || HOME)}</label></div>
         <div class="two"><label>Ends (local time there)<input type="datetime-local" name="endLocal" value="${localInput(eMs, e.endTz || HOME)}"></label><label>Time zone${tzSelect("endTz", e.endTz || HOME)}</label></div>
       </div>
-      <label>Where<input type="text" name="location" value="${esc(e.location)}"></label>
+      <label>Where<input type="text" name="location" value="${esc(e.location)}" placeholder="City, venue or airport"></label>
       <label>Notes<textarea name="notes">${esc(e.notes)}</textarea></label>
-      ${S.mode === "google" ? `<label class="check"><input type="checkbox" name="invite" ${e.invite ? "checked" : ""} ${S.workEmail ? "" : "disabled"}> 📤 Send to work calendar ${S.workEmail ? `<span class="muted small">(${esc(S.workEmail)})</span>` : `<span class="muted small">— set the address in ⚙️ Settings</span>`}</label>` : ""}
+      ${S.mode === "google" ? `<label class="check"><input type="checkbox" name="invite" ${e.invite ? "checked" : ""} ${S.workEmail ? "" : "disabled"}> Send to work calendar ${S.workEmail ? `<span class="muted small">(${esc(S.workEmail)})</span>` : `<span class="muted small">— set the address in Settings</span>`}</label>` : ""}
       </fieldset>
       ${!isNew && e.recurring ? `<div class="note">Repeating event — this edits only this date.</div>` : ""}
       <div class="acts">${!isNew && !ro ? `<button type="button" class="btn danger sm left" data-del>Delete</button>` : ""}
-        <button value="cancel" class="btn ghost sm" formnovalidate>${ro ? "Close" : "Cancel"}</button>${ro ? "" : `<button type="button" class="btn sm" data-save>Save</button>`}</div>`;
+        <button value="cancel" class="btn ghost sm" formnovalidate>${ro ? "Close" : "Cancel"}</button>${ro ? "" : `<button type="button" class="btn primary sm" data-save>Save</button>`}</div>`;
     const f = body, st = { person: e.person, kind: e.kind };
     f.querySelectorAll("[data-pick-person]").forEach(b => b.onclick = () => { st.person = b.dataset.pickPerson; f.querySelectorAll("[data-pick-person]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
     f.querySelectorAll("[data-pick-kind]").forEach(b => b.onclick = () => { st.kind = b.dataset.pickKind; f.querySelectorAll("[data-pick-kind]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
@@ -467,28 +500,32 @@
 
   function openDay(d) {
     const evs = visible().filter(e => on(e, d)).sort((a, b) => sortKey(a) - sortKey(b));
-    body.innerHTML = `<h2>${fmtDate(d, { weekday: "long", month: "long", year: "numeric" })}</h2>${evs.map(rowHTML).join("") || `<p class="muted">Nothing on.</p>`}
-      <div class="acts"><button value="close" class="btn ghost sm">Close</button><button type="button" class="btn sm" data-add="${d}">＋ Add on this day</button></div>`;
+    body.innerHTML = `<h2>${fmtDate(d, { weekday: "long", month: "long", year: "numeric" })}</h2>${evs.length ? `<div class="list">${evs.map(e => rowHTML(e, d)).join("")}</div>` : `<p class="muted">Nothing planned.</p>`}
+      <div class="acts"><button value="close" class="btn ghost sm">Close</button><button type="button" class="btn primary sm" data-add="${d}">${icon("plus")}Add on this day</button></div>`;
     dlg.showModal();
   }
 
+  const SWATCH = { ivory: ["#FAF8F4", "#9A7434", "#3A5F95", "#A64462"], heritage: ["#FBF6EF", "#7A2236", "#2A4372", "#A86A08"],
+    slate: ["#F5F7F9", "#2F4A6B", "#2F64A0", "#33775A"], midnight: ["#111520", "#D7B36E", "#8DB0E6", "#E79AB3"] };
   function openSettings() {
     const extra = pref.get("extraCals", {});
-    const others = S.cals.filter(c => !C.calendars[c.summary]);
+    const others = S.cals.filter(c => !C.calendars[c.summary]), cur = document.documentElement.dataset.theme;
     body.innerHTML = `<h2>Settings</h2>
-      <label>Work calendar address <span class="muted small">— events you tick “📤 Send to work calendar” are sent here as invites. Stored on this device only.</span>
-        <input type="email" name="work" value="${esc(S.workEmail)}" placeholder="you@company.com"></label>
-      ${S.mode === "google" ? `<div><b class="small">Show more of your Google calendars</b><p class="muted small">e.g. Amrita's own calendar, once she shares it with you.</p>
-        ${others.map(c => `<label class="check" style="justify-content:space-between"><span>${esc(c.summaryOverride || c.summary)}</span>
-        <select data-cal="${esc(c.id)}"><option value="">Hidden</option>${Object.entries(PEOPLE).map(([k, p]) => `<option value="${k}" ${extra[c.id] === k ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("") || '<p class="muted small">None.</p>'}</div>` : ""}
-      <div class="note"><b>The crest.</b> ${esc(CREST.replace(/^The Vishnoi crest — /, ""))}</div>
-      <div><b class="small">Family editing</b><p class="muted small">${token() ? "On — everyone with the PIN can add and change events." : "Off — paste the family editing key once (a GitHub token for this repo only) and everyone with the PIN can edit."}</p>
+      <div class="set-sec" style="border:0;padding:0"><h3>Appearance</h3><div class="themes" role="group" aria-label="Theme">${THEMES.map(t => `<button type="button" data-theme-pick="${t}" aria-pressed="${t === cur}">
+        <span class="sw">${SWATCH[t].map(c => `<i style="background:${c}"></i>`).join("")}</span>${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div></div>
+      <div class="set-sec"><h3>Family editing</h3><p class="muted small">${token() ? "On — everyone with the PIN can add and change events." : "Off — paste the family editing key once (a GitHub token for this repo only) and everyone with the PIN can edit."}</p>
         <label>Family editing key<input type="password" name="ghtoken" value="${esc(token())}" autocomplete="off" placeholder="github_pat_…"></label>
-        <div class="seg" style="margin-top:6px"><button type="button" class="btn ghost sm" data-forget>🔒 Lock this device</button></div></div>
-      <div><b class="small">Files</b><div class="seg" style="margin-top:6px"><button type="button" class="btn ghost sm" data-export>⬇️ Export .ics (people shown)</button>
-        <button type="button" class="btn ghost sm" data-import>⬆️ Import .ics</button></div>
-        <p class="muted small">Import is how to bring in an exported calendar (e.g. Amrita's). Signed in, it goes to the shared “Vishnoi Family” calendar; otherwise to this device.</p></div>
-      <div class="acts"><button value="close" class="btn ghost sm">Close</button><button type="button" class="btn sm" data-save-settings>Save</button></div>`;
+        <div><button type="button" class="btn ghost sm" data-forget>Lock this device</button></div></div>
+      <div class="set-sec"><h3>Work calendar</h3><label>Address for invites <span class="muted small" style="font-weight:400">Events marked “Send to work calendar” go here. Stored on this device only.</span>
+        <input type="email" name="work" value="${esc(S.workEmail)}" placeholder="you@company.com"></label></div>
+      ${S.mode === "google" ? `<div class="set-sec"><h3>More Google calendars</h3><p class="muted small">e.g. Amrita's own calendar, once she shares it with you.</p>
+        ${others.map(c => `<label class="check" style="justify-content:space-between"><span>${esc(c.summaryOverride || c.summary)}</span>
+        <select data-cal="${esc(c.id)}" style="width:auto"><option value="">Hidden</option>${Object.entries(PEOPLE).map(([k, p]) => `<option value="${k}" ${extra[c.id] === k ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("") || '<p class="muted small">None.</p>'}</div>` : ""}
+      <div class="set-sec"><h3>Files</h3><div class="seg"><button type="button" class="btn ghost sm" data-export>Export .ics (people shown)</button>
+        <button type="button" class="btn ghost sm" data-import>Import .ics</button></div>
+        <p class="muted small">Import brings in an exported calendar (e.g. Amrita's).</p></div>
+      <div class="set-sec"><h3>The crest</h3><p class="muted small">${esc(CREST.replace(/^The Vishnoi crest — /, ""))}</p></div>
+      <div class="acts"><button value="close" class="btn ghost sm">Close</button><button type="button" class="btn primary sm" data-save-settings>Save</button></div>`;
     body.querySelector("[data-save-settings]").onclick = () => {
       S.workEmail = body.querySelector("[name=work]").value.trim(); pref.set("workEmail", S.workEmail);
       const tk = body.querySelector("[name=ghtoken]").value.trim(), had = token();
@@ -555,24 +592,26 @@
   };
 
   // ── wiring: every action works by tap and by keyboard ─────────────────────
+  const pickDay = d => { if (phone.matches) { S.sel = d; render(); } else openDay(d); };
   document.addEventListener("click", ev => {
-    const t = ev.target.closest("button"); if (!t) return;
+    const t = ev.target.closest("button");
+    if (!t) { const day = ev.target.closest(".day"); if (day && phone.matches) pickDay(day.dataset.day); return; }
     const key = t.dataset.key, ds = t.dataset;
     if (key) { if (dlg.open) dlg.close(); openEvent(S.events.find(e => e.key === key)); }
     else if (ds.add) { if (dlg.open) dlg.close(); openEvent(null, ds.add); }
     else if (ds.dayopen) openDay(ds.dayopen);
-    else if (ds.nav) { S.cursor = ds.nav === "0" ? firstOfMonth(todayISO()) : addMonths(S.cursor, +ds.nav); render(); }
+    else if (ds.daypick) pickDay(ds.daypick);
+    else if (ds.nav) { S.cursor = ds.nav === "0" ? firstOfMonth(todayISO()) : addMonths(S.cursor, +ds.nav); if (ds.nav === "0") S.sel = todayISO(); render(); }
     else if (ds.view) { S.view = ds.view; pref.set("view", S.view); render(); }
     else if (ds.person && !t.closest("dialog")) { S.shown.has(ds.person) ? S.shown.delete(ds.person) : S.shown.add(ds.person); if (!S.shown.size) S.shown.add(ds.person); pref.set("shown", [...S.shown]); render(); }
     else if (ds.themePick) setTheme(ds.themePick);
-    else if (ds.photo) showPhoto(+ds.photo);
   });
   document.addEventListener("dblclick", ev => { const d = ev.target.closest(".day"); if (d && !ev.target.closest("button")) openEvent(null, d.dataset.day); });
   document.addEventListener("keydown", ev => {
     if (dlg.open || /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName) || ev.metaKey || ev.ctrlKey) return;
     if (ev.key === "ArrowLeft" && S.view === "month") { S.cursor = addMonths(S.cursor, -1); render(); }
     else if (ev.key === "ArrowRight" && S.view === "month") { S.cursor = addMonths(S.cursor, 1); render(); }
-    else if (ev.key === "t") { S.cursor = firstOfMonth(todayISO()); render(); }
+    else if (ev.key === "t") { S.cursor = firstOfMonth(todayISO()); S.sel = todayISO(); render(); }
     else if (ev.key === "n") { ev.preventDefault(); openEvent(null); }
     else if (["1", "2", "3"].includes(ev.key)) { S.view = ["month", "agenda", "ahana"][+ev.key - 1]; pref.set("view", S.view); render(); }
   });
@@ -580,7 +619,8 @@
   $("#settingsBtn").onclick = openSettings;
   $("#signin").onclick = () => S.token ? loadGoogle() : tokenClient?.requestAccessToken({ prompt: "consent" });
 
-  function setTheme(t) { document.documentElement.dataset.theme = t; pref.set("theme", t); document.querySelectorAll("[data-theme-pick]").forEach(b => b.setAttribute("aria-pressed", b.dataset.themePick === t)); }
+  function setTheme(t) { document.documentElement.dataset.theme = t; pref.set("theme", t); document.querySelectorAll("[data-theme-pick]").forEach(b => b.setAttribute("aria-pressed", b.dataset.themePick === t));
+    document.querySelector("meta[name=theme-color]")?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()); }
   const THEMES = ["ivory", "heritage", "slate", "midnight"];
   { const t = pref.get("theme"); setTheme(THEMES.includes(t) ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "midnight" : "ivory"); }
 
@@ -627,7 +667,7 @@
   }
 
   loadLocal();
-  status(C.googleClientId ? "" : window.FAMILY_SEED ? "Preview · local data" : "");
+  status(C.googleClientId ? "" : window.FAMILY_SEED ? "Preview · local data" : "", true);
   render();
   initGoogle();
   unlockFlow();
