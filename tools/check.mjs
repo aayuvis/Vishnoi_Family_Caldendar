@@ -32,7 +32,7 @@ for (const [label, vp] of [["desktop", { width: 1280, height: 900 }], ["phone", 
   // holidays: icons on the day, toggled by the Hindu / US chips
   await p.evaluate(() => { window.__vfc.S.cursor = "2027-10-01"; }); await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowLeft");
   const hol = await p.$$eval(".day", d => Object.fromEntries(d.map(x => [x.dataset.day, x.querySelector(".hol")?.title || ""])));
-  ok(/Karwa Chauth/.test(hol["2027-10-18"]) && /Diwali/.test(hol["2027-10-29"]) && /Halloween/.test(hol["2027-10-31"]) && /Bhai Dooj/.test(hol["2027-10-31"]), "Oct 2027: Karwa Chauth 18, Diwali 29, Halloween + Bhai Dooj 31");
+  ok(/Karwa Chauth/.test(hol["2027-10-18"]) && /Diwali/.test(hol["2027-10-29"]) && /Halloween/.test(hol["2027-10-31"]) && !/Dussehra|Dhanteras|Bhai Dooj/.test(Object.values(hol).join(" ")), "Oct 2027: Karwa Chauth 18, Diwali 29, Halloween 31 — no other Indian festivals");
   ok(await p.$eval('.day[data-day="2027-10-29"] .hol .hi', x => x.textContent === "🪔"), "Diwali marked with a diya icon");
   await p.click("[data-hol=hindu]");
   ok(!(await p.$('.day[data-day="2027-10-29"] .hol')) && !!(await p.$('.day[data-day="2027-10-31"] .hol')), "Hindu chip hides Hindu festivals, keeps US");

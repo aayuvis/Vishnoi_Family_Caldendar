@@ -3,36 +3,14 @@
    table: New Delhi panchang dates cross-checked across several almanacs (Dec 2026). Where US observance
    can fall a day earlier, or sources disagree, `note` says so — confirm with the local temple. */
 (() => {
-  const HINDU = [
+  const HINDU = [ // only the three the family keeps: Holi, Karwa Chauth, Diwali
     // 2027
-    ["2027-01-14", "Makar Sankranti", "🪁", "Sun enters Makara on the evening of 14 Jan US time (15 Jan in India)."],
-    ["2027-02-11", "Vasant Panchami", "🌼"],
-    ["2027-03-06", "Maha Shivaratri", "🔱"],
-    ["2027-03-21", "Holika Dahan", "🔥"],
     ["2027-03-22", "Holi", "🎨"],
-    ["2027-04-15", "Ram Navami", "🏹"],
-    ["2027-07-05", "Jagannath Rath Yatra", "🛕", "Puri, Odisha."],
-    ["2027-08-17", "Raksha Bandhan", "🧵"],
-    ["2027-08-25", "Janmashtami", "🦚", "Some almanacs give 24 Aug."],
-    ["2027-09-04", "Ganesh Chaturthi", "🐘"],
-    ["2027-09-30", "Navratri begins", "🌺", "Sharad Navratri, nine nights."],
-    ["2027-10-09", "Dussehra", "🏹", "Some almanacs give 10 Oct."],
     ["2027-10-18", "Karwa Chauth", "🌕", "Fast from sunrise to moonrise. US date (India: 19 Oct)."],
-    ["2027-10-27", "Dhanteras", "🪙"],
     ["2027-10-29", "Diwali", "🪔", "Lakshmi Puja. Some US almanacs give 28 Oct — check the temple."],
-    ["2027-10-30", "Govardhan Puja", "⛰️"],
-    ["2027-10-31", "Bhai Dooj", "🧡"],
     // 2028 (first almanac listings; confirm nearer the time)
-    ["2028-02-22", "Maha Shivaratri", "🔱"],
-    ["2028-03-10", "Holika Dahan", "🔥"],
     ["2028-03-11", "Holi", "🎨"],
-    ["2028-06-24", "Jagannath Rath Yatra", "🛕", "Puri, Odisha."],
-    ["2028-08-05", "Raksha Bandhan", "🧵"],
-    ["2028-08-13", "Janmashtami", "🦚"],
-    ["2028-08-23", "Ganesh Chaturthi", "🐘"],
-    ["2028-09-27", "Dussehra", "🏹"],
     ["2028-10-07", "Karwa Chauth", "🌕", "Fast from sunrise to moonrise. Confirm the US date nearer the time."],
-    ["2028-10-15", "Dhanteras", "🪙"],
     ["2028-10-17", "Diwali", "🪔", "Lakshmi Puja."],
   ];
 
