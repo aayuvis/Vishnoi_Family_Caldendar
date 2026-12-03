@@ -75,6 +75,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 18px 20px 60px; }
 
 /* right now */
 .now { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.now.below { margin: 18px 0 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); padding: 14px 16px; }
 .now .card { border-top: 4px solid var(--pc); }
 .now .who-line { display: flex; gap: 8px; align-items: center; font-family: var(--fd); font-size: 16px; }

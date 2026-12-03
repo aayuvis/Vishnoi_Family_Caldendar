@@ -407,7 +407,7 @@
 
   function render() {
     document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-selected", b.dataset.view === S.view));
-    renderWho(); renderNow(); if (!$("#hero").childElementCount) renderHero();
+    renderWho(); renderNow(); const hero = $("#hero"); if (hero && !hero.childElementCount) renderHero();
     ({ month: renderMonth, agenda: renderAgenda, ahana: renderAhana })[S.view]();
   }
 
@@ -485,9 +485,6 @@
       <div><b class="small">Family editing</b><p class="muted small">${token() ? "On — everyone with the PIN can add and change events." : "Off — paste the family editing key once (a GitHub token for this repo only) and everyone with the PIN can edit."}</p>
         <label>Family editing key<input type="password" name="ghtoken" value="${esc(token())}" autocomplete="off" placeholder="github_pat_…"></label>
         <div class="seg" style="margin-top:6px"><button type="button" class="btn ghost sm" data-forget>🔒 Lock this device</button></div></div>
-      <div><b class="small">Family photos</b><p class="muted small">Shown in the banner. Kept on this device only — never uploaded or committed.</p>
-        <div class="thumbs">${pref.get("photos", []).map((p, i) => `<figure><img src="${p.src || p}" alt=""><button type="button" data-rmphoto="${i}" aria-label="Remove photo">✕</button></figure>`).join("")}</div>
-        <label class="btn ghost sm" style="flex-direction:row;margin-top:6px;align-self:flex-start">＋ Add photos<input type="file" accept="image/*" multiple hidden data-addphotos></label></div>
       <div><b class="small">Files</b><div class="seg" style="margin-top:6px"><button type="button" class="btn ghost sm" data-export>⬇️ Export .ics (people shown)</button>
         <button type="button" class="btn ghost sm" data-import>⬆️ Import .ics</button></div>
         <p class="muted small">Import is how to bring in an exported calendar (e.g. Amrita's). Signed in, it goes to the shared “Vishnoi Family” calendar; otherwise to this device.</p></div>
@@ -502,13 +499,6 @@
     };
     body.querySelector("[data-export]").onclick = exportICS;
     body.querySelector("[data-forget]").onclick = () => { ["pin", "ghToken"].forEach(k => pref.set(k, "")); location.reload(); };
-    body.querySelector("[data-addphotos]").onchange = async ev => {
-      const list = pref.get("photos", []);
-      for (const f of ev.target.files) { try { list.push(await resizePhoto(f)); } catch {} }
-      try { localStorage.setItem("vfc.photos", JSON.stringify(list)); } catch { alert("Not enough room on this device for that many photos — try fewer."); }
-      renderHero(); dlg.close(); openSettings();
-    };
-    body.querySelectorAll("[data-rmphoto]").forEach(b => b.onclick = () => { const l = pref.get("photos", []); l.splice(+b.dataset.rmphoto, 1); pref.set("photos", l); renderHero(); dlg.close(); openSettings(); });
     body.querySelector("[data-import]").onclick = () => $("#icsFile").click();
     dlg.showModal();
   }
@@ -607,7 +597,7 @@
     return JSON.parse(new TextDecoder().decode(pt));
   }
   function useSeed(seed) {
-    window.FAMILY_SEED = seed; loadLocal(); $("#hero").innerHTML = ""; render();
+    window.FAMILY_SEED = seed; loadLocal(); render();
     if (sharedReady()) loadShared().catch(err => status("Couldn't reach the shared calendar: " + err.message));
   }
   async function unlockFlow() {

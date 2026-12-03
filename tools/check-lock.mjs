@@ -24,7 +24,7 @@ await p.waitForFunction(() => !document.querySelector("dialog[open]"), null, { t
 await p.keyboard.press("2");
 const ag = await p.textContent("#view");
 ok(ag.includes("Australia trip") && ag.includes("UA 839") && ag.includes("Math Kangaroo"), "unlocked: trips + Ahana's milestones");
-ok(await p.$$eval("#hero .ph", x => x.length) === 2, "unlocked: both photos");
+ok(!(await p.$("#hero")) && (await p.$eval("#view", v => v.compareDocumentPosition(document.querySelector("#now")) & Node.DOCUMENT_POSITION_FOLLOWING)), "no photo banner; calendar above the cards");
 await p.reload(); await p.waitForTimeout(2500);
 ok(!(await p.$("dialog[open]")) && (await p.textContent("#view")).includes("UA 839"), "remembered: opens without asking");
 ok(errs.length === 0, "no errors " + errs.join(" | "));
