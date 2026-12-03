@@ -18,7 +18,7 @@ for (const [label, vp] of [["desktop", { width: 1280, height: 900 }], ["phone", 
   // month: December 2026 travel range
   await p.evaluate(() => { window.__vfc.S.cursor = "2026-12-01"; }); await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowLeft");
   const away = await p.$$eval(".day.away", d => d.map(x => x.dataset.day));
-  ok(away.includes("2026-12-06") && away.includes("2026-12-28") && !away.includes("2026-12-05") && !away.includes("2026-12-29"), `Aayush away Dec 6–28 (${away[0]}…${away.at(-1)})`);
+  ok(away.includes("2026-12-06") && away.includes("2026-12-27") && !away.includes("2026-12-05") && !away.includes("2026-12-28"), `Aayush away Dec 6–27 (${away[0]}…${away.at(-1)})`);
   // February 2027: Vegas 1–3, Sydney 13–20, flights
   await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowRight");
   const feb = await p.$$eval(".day", d => Object.fromEntries(d.map(x => [x.dataset.day, [...x.querySelectorAll(".ev")].map(e => e.title)])));

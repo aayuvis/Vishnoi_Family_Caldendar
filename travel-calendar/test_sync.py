@@ -122,7 +122,7 @@ class Times(unittest.TestCase):
 
     def test_all_day_end_is_exclusive(self):
         ends = {i: sync.body(self.by[i])["end"]["date"] for i in ("au-dec-2026", "vegas-feb-2027", "sydney-feb-2027")}
-        self.assertEqual(ends, {"au-dec-2026": "2026-12-29", "vegas-feb-2027": "2027-02-04", "sydney-feb-2027": "2027-02-21"})
+        self.assertEqual(ends, {"au-dec-2026": "2026-12-28", "vegas-feb-2027": "2027-02-04", "sydney-feb-2027": "2027-02-21"})
 
     def test_flight_body(self):
         b = sync.body(self.by["ua839-2027-02-11"])
@@ -244,7 +244,7 @@ class Ics(unittest.TestCase):
         self.assertIn("DTSTART:20270220T002000Z", text)
         self.assertIn("DTEND:20270220T140000Z", text)
         self.assertIn("DTSTART;VALUE=DATE:20261206", text)
-        self.assertIn("DTEND;VALUE=DATE:20261229", text)
+        self.assertIn("DTEND;VALUE=DATE:20261228", text)
         self.assertEqual(text.count("TRIGGER:-PT24H"), 2)
         self.assertEqual(text.count("TRIGGER:-PT3H"), 2)
         self.assertTrue(all(len(l.encode()) <= 75 for l in text.split("\r\n")))
