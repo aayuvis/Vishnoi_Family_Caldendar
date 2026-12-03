@@ -510,9 +510,41 @@
   const THEMES = ["ivory", "heritage", "slate", "midnight"];
   { const t = pref.get("theme"); setTheme(THEMES.includes(t) ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "midnight" : "ivory"); }
 
+  // ── built-in family data, encrypted: the repo is public, so it ships as ciphertext and opens
+  //    with the family passphrase (remembered on this device if asked). ─────────────────────
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function decryptSeed(box, phrase) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(phrase), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(box.salt), iterations: box.iter }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(box.iv), additionalData: new TextEncoder().encode(box.aad) }, key, b64(box.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  function useSeed(seed) { window.FAMILY_SEED = seed; loadLocal(); $("#hero").innerHTML = ""; status(C.googleClientId ? "" : "Family data · this device"); render(); }
+  async function unlockFlow() {
+    if (window.FAMILY_SEED || !crypto?.subtle) return;
+    let box; try { const r = await fetch("family-data.enc.json", { cache: "no-cache" }); if (!r.ok) return; box = await r.json(); } catch { return; }
+    const saved = pref.get("passphrase", "");
+    if (saved) { try { return useSeed(await decryptSeed(box, saved)); } catch { pref.set("passphrase", ""); } }
+    body.innerHTML = `<h2>Welcome home</h2><p class="muted small">The family calendar is locked. Enter the family passphrase to open it.</p>
+      <label>Family passphrase<input type="password" name="phrase" autocomplete="current-password" autocapitalize="none" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" name="remember" checked> Remember on this device</label>
+      <p class="small" data-err hidden style="color:#DC2626">That passphrase didn't open it — check the spelling and dashes.</p>
+      <div class="acts"><button value="cancel" class="btn ghost sm" formnovalidate>Not now</button><button type="button" class="btn sm" data-unlock>Open</button></div>`;
+    const go = async () => {
+      const btn = body.querySelector("[data-unlock]"), phrase = body.elements.phrase.value.trim().toLowerCase();
+      btn.disabled = true; btn.textContent = "Opening…";
+      try { const seed = await decryptSeed(box, phrase); if (body.elements.remember.checked) pref.set("passphrase", phrase); dlg.close(); useSeed(seed); }
+      catch { body.querySelector("[data-err]").hidden = false; btn.disabled = false; btn.textContent = "Open"; }
+    };
+    body.querySelector("[data-unlock]").onclick = go;
+    body.elements.phrase.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+    dlg.showModal(); body.elements.phrase.focus();
+  }
+
   loadLocal();
-  status(C.googleClientId ? "" : window.FAMILY_SEED ? "Preview · local data" : "Google sign-in not configured yet");
+  status(C.googleClientId ? "" : window.FAMILY_SEED ? "Preview · local data" : "");
   render();
   initGoogle();
-  window.__vfc = { S, zoned, span, parseICS }; // for tests
+  unlockFlow();
+  window.__vfc = { S, zoned, span, parseICS, decryptSeed }; // for tests
 })();

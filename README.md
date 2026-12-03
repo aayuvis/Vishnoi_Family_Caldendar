@@ -21,6 +21,12 @@ a compass star for the travellers. Motto: **प्रज्ञा · श्र�
 
 ## Privacy model (this repo is public)
 
+- **Your trips, Ahana's milestones and the photos are built in, encrypted.** `docs/family-data.enc.json`
+  is AES-256-GCM ciphertext. The site asks once for the **family passphrase** and can remember it on
+  that device. To change the data or the passphrase, edit `trips.json`/`family.json` (or
+  `travel-calendar/passphrase.txt`), run `python travel-calendar/build_seed.py photo.jpg@"x% y%" …`,
+  then commit the new `.enc.json`.
+
 - **No family data is committed.** Trips, Ahana's items, photos, e-mail addresses and keys are all
   gitignored. Only `*.example.json` files show the format.
 - **The data lives in Google Calendar**, in two calendars both parents can edit: *Aayush Travel* and
