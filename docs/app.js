@@ -18,6 +18,7 @@
   const S = {
     view: pref.get("view", "month"),
     shown: new Set(pref.get("shown", Object.keys(PEOPLE))),
+    hol: new Set(pref.get("hol", ["hindu", "us"])), // which holiday sets to show
     cursor: firstOfMonth(todayISO()),
     events: [], wins: [], inProgress: [],
     token: null, tokenExp: 0, cals: [], mode: "local",
@@ -332,6 +333,8 @@
     }).join("");
     $("#now").innerHTML = `<section><span class="eyebrow">At a glance</span><div style="display:flex;flex-direction:column;gap:12px">${alert}<div class="people">${people}</div></div></section>
       ${up ? `<section><span class="eyebrow">Coming up</span><div class="up">${up}</div></section>` : ""}
+      ${(() => { const hs = hols(t, addMonths(t, 14)).slice(0, 5); return hs.length ? `<section><span class="eyebrow">Holidays</span><div class="up hols">${hs.map(h =>
+        `<div class="hl"><span class="d"><b>${+h.date.slice(8)}</b><span>${new Date(h.date + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}</span></span><span class="hicon" aria-hidden="true">${h.icon}</span><span><span class="t">${esc(h.name)}</span><span class="s">${countdown(h.date)}</span></span></div>`).join("")}</div></section>` : ""; })()}
       <div class="motto"><img src="crest.png" alt="" title="${esc(CREST)}"><div><div class="sa" lang="sa">प्रज्ञा · श्रम · स्नेह</div><div class="en">think wisely, work hard, care for one another</div></div></div>`;
   }
 
@@ -343,8 +346,16 @@
   }
   function renderWho() {
     $("#who").innerHTML = Object.entries(PEOPLE).map(([k, p]) =>
-      `<button class="chip" style="${pc(k)}" data-person="${k}" aria-pressed="${S.shown.has(k)}"><span class="dot"></span>${esc(p.name)}</button>`).join("");
+      `<button class="chip" style="${pc(k)}" data-person="${k}" aria-pressed="${S.shown.has(k)}"><span class="dot"></span>${esc(p.name)}</button>`).join("")
+      + `<span class="sep" aria-hidden="true"></span>` + HOL_SETS.map(([k, ic, n]) => `<button class="chip" data-hol="${k}" aria-pressed="${S.hol.has(k)}" title="Show ${n} holidays"><span class="hi">${ic}</span>${n}</button>`).join("");
   }
+
+  // ── holidays: a layer of icons, not events ──
+  const HOL_SETS = [["hindu", "🪔", "Hindu"], ["us", "🇺🇸", "US"]];
+  const hols = (a, b = a) => window.HOLIDAYS ? HOLIDAYS.between(a, b).filter(h => S.hol.has(h.kind)) : [];
+  const holLabel = h => h.kind === "hindu" ? "Hindu festival" : h.note === "Federal holiday" ? "US federal holiday" : "US observance";
+  const holRow = (h, withDate = true) => `<div class="row hrow">${withDate ? `<div class="dt"><b>${+h.date.slice(8)}</b><span>${dowShort(h.date)}</span></div>` : "<span></span>"}<span class="hicon" aria-hidden="true">${h.icon}</span>
+      <div><div class="t">${esc(h.name)}</div><div class="sub"><span>${esc(holLabel(h))}${h.note && h.note !== "Federal holiday" ? " · " + esc(h.note) : ""}</span></div></div><span></span></div>`;
 
   /** one week's events as bars: clipped to the week, stacked into lanes (longest first) */
   function weekBars(ws, evs) {
@@ -374,7 +385,9 @@
       for (let i = 0; i < 7; i++) {
         const d = addDays(ws, i), away = S.shown.has("aayush") && isAway(d);
         const cls = ["day", d.slice(0, 7) !== first.slice(0, 7) && "out", d === t && "today", d === S.sel && "sel", away && "away"].filter(Boolean).join(" ");
-        row += `<div class="${cls}" data-day="${d}" style="grid-column:${i + 1}"><button class="num" data-daypick="${d}" aria-label="${dayLong(d)}">${+d.slice(8)}</button>${away && (i === 0 || !isAway(addDays(d, -1))) ? icon("plane", "awaymark") : ""}</div>`;
+        row += `<div class="${cls}" data-day="${d}" style="grid-column:${i + 1}"><button class="num" data-daypick="${d}" aria-label="${dayLong(d)}">${+d.slice(8)}</button>${(() => { const hs = hols(d); return hs.length
+          ? `<span class="hol" title="${esc(hs.map(h => h.name).join(" · "))}">${hs.map(h => `<span class="hi" role="img" aria-label="${esc(h.name)}">${h.icon}</span>`).join("")}${hs.length === 1 ? `<span class="hn">${esc(hs[0].short || hs[0].name)}</span>` : ""}</span>`
+          : away && (i === 0 || !isAway(addDays(d, -1))) ? icon("plane", "awaymark") : ""; })()}</div>`;
       }
       for (const it of items) if (it.lane < show) row += barHTML(it);
       if (used > show) for (let i = 0; i < 7; i++) {
@@ -387,7 +400,7 @@
     $("#view").innerHTML = `<div class="month"><div class="dows">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(x => `<div>${x}</div>`).join("")}</div>${html}</div>
       <div class="legend"><span><span class="sw"></span>Shaded days: Aayush away</span><span>Double-click a day to add</span></div>
       <div class="daylist"><div class="dh"><h3>${dayLong(S.sel)}</h3><button type="button" class="btn ghost sm" data-add="${S.sel}">${icon("plus")}Add</button></div>
-        ${sel.length ? `<div class="list">${sel.map(e => rowHTML(e, S.sel)).join("")}</div>` : `<div class="list empty" style="padding:22px">Nothing planned.</div>`}</div>`;
+        ${sel.length || hols(S.sel).length ? `<div class="list">${hols(S.sel).map(h => holRow(h)).join("")}${sel.map(e => rowHTML(e, S.sel)).join("")}</div>` : `<div class="list empty" style="padding:22px">Nothing planned.</div>`}</div>`;
   }
 
   function rowHTML(e, day) {
@@ -404,11 +417,14 @@
     const t = todayISO(), horizon = addMonths(t, 15);
     const evs = visible().filter(e => span(e)[1] >= t && span(e)[0] <= horizon).sort((a, b) => sortKey(a) - sortKey(b));
     if (!evs.length) { $("#view").innerHTML = emptyHTML(); return; }
+    // holidays slot in by date, just ahead of that day's events
+    const items = [...evs.map(e => ({ k: sortKey(e), d: span(e)[0], html: () => rowHTML(e) })),
+      ...hols(t, horizon).map(h => ({ k: zoned(h.date + "T00:00", HOME) - 2, d: h.date, html: () => holRow(h) }))].sort((a, b) => a.k - b.k);
     const groups = [];
-    for (const e of evs) {
-      const label = span(e)[0] < t ? "Happening now" : monthLabel(span(e)[0]);
+    for (const it of items) {
+      const label = it.d < t ? "Happening now" : monthLabel(it.d);
       if (groups.at(-1)?.label !== label) groups.push({ label, rows: [] });
-      groups.at(-1).rows.push(rowHTML(e));
+      groups.at(-1).rows.push(it.html());
     }
     $("#view").innerHTML = `<div class="agenda">${groups.map(g => `<h3>${g.label}</h3><div class="list">${g.rows.join("")}</div>`).join("")}</div>`;
   }
@@ -500,7 +516,7 @@
 
   function openDay(d) {
     const evs = visible().filter(e => on(e, d)).sort((a, b) => sortKey(a) - sortKey(b));
-    body.innerHTML = `<h2>${fmtDate(d, { weekday: "long", month: "long", year: "numeric" })}</h2>${evs.length ? `<div class="list">${evs.map(e => rowHTML(e, d)).join("")}</div>` : `<p class="muted">Nothing planned.</p>`}
+    body.innerHTML = `<h2>${fmtDate(d, { weekday: "long", month: "long", year: "numeric" })}</h2>${evs.length || hols(d).length ? `<div class="list">${hols(d).map(h => holRow(h)).join("")}${evs.map(e => rowHTML(e, d)).join("")}</div>` : `<p class="muted">Nothing planned.</p>`}
       <div class="acts"><button value="close" class="btn ghost sm">Close</button><button type="button" class="btn primary sm" data-add="${d}">${icon("plus")}Add on this day</button></div>`;
     dlg.showModal();
   }
@@ -603,6 +619,7 @@
     else if (ds.daypick) pickDay(ds.daypick);
     else if (ds.nav) { S.cursor = ds.nav === "0" ? firstOfMonth(todayISO()) : addMonths(S.cursor, +ds.nav); if (ds.nav === "0") S.sel = todayISO(); render(); }
     else if (ds.view) { S.view = ds.view; pref.set("view", S.view); render(); }
+    else if (ds.hol) { S.hol.has(ds.hol) ? S.hol.delete(ds.hol) : S.hol.add(ds.hol); pref.set("hol", [...S.hol]); render(); }
     else if (ds.person && !t.closest("dialog")) { S.shown.has(ds.person) ? S.shown.delete(ds.person) : S.shown.add(ds.person); if (!S.shown.size) S.shown.add(ds.person); pref.set("shown", [...S.shown]); render(); }
     else if (ds.themePick) setTheme(ds.themePick);
   });

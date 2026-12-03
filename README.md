@@ -12,6 +12,14 @@ themes (Ivory, Heritage, Slate, Midnight — in Settings).
 | [`travel-calendar/`](travel-calendar/) | `sync.py`: pushes `trips.json` and `family.json` into the shared Google calendars without creating duplicates, shares them with Amrita, and sends selected events as invites to the work calendar. |
 | [`tools/`](tools/) | `check.mjs` runs a browser check of the app; `art/` paints the crest with Gemini. |
 
+## Holidays
+
+Major Hindu festivals (Diwali, Karwa Chauth, Holi, Raksha Bandhan, Janmashtami, Ganesh Chaturthi, Navratri,
+Dussehra, Rath Yatra and more) and US holidays appear as icons on their day, with quiet rows in the agenda,
+and can be toggled with the **Hindu** and **US** chips. US dates are computed by rule for any year. Hindu dates
+follow the lunar calendar, so they are a table in [`docs/holidays.js`](docs/holidays.js) (2027–28). Add each new
+year there and note where the US date differs from India's.
+
 ## The crest
 
 Painted with Gemini (`tools/art/gen_crest.py`, no lettering; the motto is set in type). The quarters
