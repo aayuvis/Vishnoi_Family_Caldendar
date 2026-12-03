@@ -188,3 +188,8 @@ textarea { min-height: 64px; resize: vertical; }
   .hero, .hero .in { min-height: 170px; } .hero .in { padding: 18px; gap: 12px; }
   .hero img.crest { width: 76px; } .hero h1 { font-size: 28px; } .hero p { display: none; }
 }
+
+/* PIN screen */
+.pin { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 8px 4px; }
+.pin-crest { width: 96px; height: auto; }
+.pin-in { font: 700 30px/1 var(--f); letter-spacing: .5em; text-align: center; width: 190px; padding: 12px 0 12px .5em; border-radius: 14px; border: 1.5px solid var(--line-2); background: var(--bg); color: var(--ink); }

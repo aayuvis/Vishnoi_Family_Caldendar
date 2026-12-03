@@ -175,7 +175,69 @@
   }
 
   // ── writes ────────────────────────────────────────────────────────────────
+  // ── shared store: the family file in the repo, encrypted with the PIN-derived key. Anyone can read the
+  //    (public) ciphertext; writing needs the editing key, which itself travels inside the encrypted file. ──
+  const SH = C.share || {};
+  const shared = { sha: null, salt: null, iter: 1000000, key: null, token: "" };
+  const token = () => shared.token || pref.get("ghToken", "");
+  const sharedReady = () => !!(SH.repo && S.pin);
+  const b64enc = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+  async function gh(method, body) {
+    const url = `https://api.github.com/repos/${SH.repo}/contents/${SH.path}` + (method === "GET" ? `?ref=${encodeURIComponent(SH.branch)}` : "");
+    const r = await fetch(url, { method, cache: "no-store", body: body && JSON.stringify(body),
+      headers: { ...(token() ? { Authorization: "Bearer " + token() } : {}), Accept: "application/vnd.github+json", ...(body ? { "Content-Type": "application/json" } : {}) } });
+    if (method === "GET" && r.status === 404) return null;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const err = new Error(r.status === 401 || r.status === 403 ? "The family editing key isn't valid any more — add a fresh one in ⚙️ Settings." : (j.message || r.statusText)); err.status = r.status; throw err; }
+    return j;
+  }
+  async function sharedKey(saltB64, iter) {
+    if (shared.key && shared.salt === saltB64) return shared.key;
+    shared.key = await deriveAes(S.pin, saltB64, iter); shared.salt = saltB64; shared.iter = iter; return shared.key;
+  }
+  async function readShared() { // → {events, sha}; also picks up the family editing key
+    const f = await gh("GET");
+    if (!f) return { events: (window.FAMILY_SEED?.events || []).slice(), sha: null };
+    const box = JSON.parse(atob(f.content.replace(/\n/g, "")));
+    const key = await sharedKey(box.salt, box.iter);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(box.iv), additionalData: new TextEncoder().encode(box.aad) }, key, b64(box.ct));
+    const data = JSON.parse(new TextDecoder().decode(pt));
+    if (data.token) shared.token = data.token;
+    return { events: data.events, sha: f.sha };
+  }
+  async function loadShared() {
+    const { events, sha } = await readShared();
+    shared.sha = sha;
+    S.events = occurrences(events.map(x => fromSeed(x, "shared")));
+    S.wins = window.FAMILY_SEED?.wins || []; S.inProgress = window.FAMILY_SEED?.inProgress || [];
+    S.mode = "shared";
+    status(token() ? "Shared with the family · " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "View only — add the editing key in ⚙️ Settings");
+    render();
+  }
+  /** read the latest, apply one change, write it back; on a clash with someone else's save, redo on theirs */
+  async function mutate(change) {
+    if (!token()) throw new Error("Saving for everyone isn't switched on yet — add the family editing key in ⚙️ Settings (once, on any device).");
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { events, sha } = await readShared();
+      if (!shared.salt) { shared.salt = b64enc(crypto.getRandomValues(new Uint8Array(16))); shared.key = null; }
+      const key = await sharedKey(shared.salt, shared.iter), iv = crypto.getRandomValues(new Uint8Array(12)), aad = "vishnoi-family-shared-v1";
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(aad) }, key, new TextEncoder().encode(JSON.stringify({ events: change(events), token: token() }))));
+      const box = { v: 1, kdf: "PBKDF2-SHA256", iter: shared.iter, salt: shared.salt, iv: b64enc(iv), aad, ct: b64enc(ct) };
+      try { await gh("PUT", { message: "Family calendar update", content: btoa(JSON.stringify(box)), branch: SH.branch, ...(sha ? { sha } : {}) }); return loadShared(); }
+      catch (err) { if (![409, 422].includes(err.status) || attempt === 3) throw err; }
+    }
+  }
+  function toRaw(e, prev) {
+    const x = { id: e.id || prev?.id || "app-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title: e.title, person: e.person, kind: e.kind, allDay: e.allDay, location: e.location, notes: e.notes };
+    if (prev?.yearly) x.recurrence = ["RRULE:FREQ=YEARLY"];
+    if (prev?.invite || e.invite) x.invite = !!(e.invite || prev?.invite);
+    if (e.allDay) Object.assign(x, { start: e.start, end: e.end });
+    else Object.assign(x, { start: localInput(e.startMs, e.startTz), startTz: e.startTz, end: localInput(e.endMs, e.endTz), endTz: e.endTz });
+    return x;
+  }
+
   async function save(e, prev) {
+    if (S.mode === "shared") { const x = toRaw(e, prev); return mutate(l => [...l.filter(y => y.id !== x.id), x]); }
     if (S.mode === "google" && (!prev || prev.src === "google")) {
       const { body, notify } = googleBody(e, prev);
       const q = "?sendUpdates=" + (notify ? "all" : "none");
@@ -192,6 +254,7 @@
     S.mode === "google" ? loadGoogle() : (loadLocal(), render());
   }
   async function remove(prev) {
+    if (S.mode === "shared") return mutate(l => l.filter(y => y.id !== prev.id));
     if (prev.src === "google") {
       await api(`/calendars/${encodeURIComponent(prev.calId)}/events/${prev.gid}?sendUpdates=${prev.invite ? "all" : "none"}`, { method: "DELETE" });
       return loadGoogle();
@@ -226,7 +289,21 @@
       out.push(`<div class="card" style="${pc(k)}"><div class="who-line"><span>${p.emoji}</span><b>${esc(p.name)}</b></div>
         <div class="where">${where}</div><div class="next">${nextTxt}</div></div>`);
     }
-    // the "so what": who's solo-parenting when
+    // the "so what" — first: is the whole family away (house empty, school days missed)?
+    const trip = S.events.filter(e => e.person === "amrita" && e.kind === "travel" && e.allDay && e.end >= t).sort((a, b) => a.start.localeCompare(b.start))[0];
+    const allAway = trip && [trip.start, trip.end].every(d => ["aayush", "ahana"].every(p => S.events.some(x => x.person === p && x.kind === "travel" && on(x, d))));
+    if (allAway) {
+      let missed = [];
+      for (let d = trip.start; d <= trip.end; d = addDays(d, 1)) {
+        const wd = new Date(d + "T12:00:00Z").getUTCDay();
+        if (wd && wd < 6 && !S.events.some(x => x.person === "ahana" && x.kind === "school" && on(x, d))) missed.push(d);
+      }
+      out.push(`<div class="card" style="${pc("family")}"><div class="who-line"><span>🇦🇺</span><b>Family vacation</b></div>
+        <div class="where">All away ${fmtDate(trip.start)} – ${fmtDate(trip.end)} <span class="count">${countdown(trip.start)}</span></div>
+        <div class="next">House empty — mail, plants, security.${missed.length ? ` Ahana misses <b>${missed.length} school day${missed.length > 1 ? "s" : ""}</b> (${fmtDate(missed[0])} – ${fmtDate(missed.at(-1))}): tell the teacher.` : ""}</div></div>`);
+      $("#now").innerHTML = out.join(""); return;
+    }
+    // otherwise: who's solo-parenting when
     const away = S.events.filter(e => e.person === "aayush" && e.kind === "travel" && e.allDay && e.end >= t).sort((a, b) => a.start.localeCompare(b.start))[0];
     if (away) {
       const school = S.events.filter(e => e.person === "ahana" && e.kind === "school" && e.allDay && e.start <= away.end && e.end >= away.start);
@@ -343,11 +420,11 @@
   function openEvent(e, dayISO) {
     const isNew = !e, d = dayISO || todayISO();
     e = e || { person: S.shown.size === 1 ? [...S.shown][0] : "family", kind: "activity", allDay: true, start: d, end: d, title: "", location: "", notes: "", invite: false };
-    const ro = !canWrite(e) || e.src === "seed";
+    const ro = !canWrite(e) || (e.src === "seed" && S.mode !== "shared");
     const sMs = e.allDay ? zoned(e.start + "T09:00", HOME) : e.startMs, eMs = e.allDay ? sMs + 36e5 : e.endMs;
     body.innerHTML = `<h2>${isNew ? "New event" : ro ? esc(e.title) : "Edit event"}</h2>
       ${ro ? `<div class="note">${e.src === "seed" ? "From the family file. Sign in with Google to edit it in the shared calendar." : "Read-only calendar."}</div>` : ""}
-      ${S.mode === "local" && !ro ? `<div class="note">Saved on this device only. Sign in with Google so Amrita sees it too.</div>` : ""}
+      ${S.mode === "local" && !ro ? `<div class="note">Saved on this device only. Open the family link to save it for everyone.</div>` : ""}
       <fieldset ${ro ? "disabled" : ""} style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:12px">
       <div class="seg" role="group" aria-label="Who">${Object.entries(PEOPLE).map(([k, p]) => `<button type="button" class="chip" style="${pc(k)}" data-pick-person="${k}" aria-pressed="${e.person === k}">${p.emoji} ${esc(p.name)}</button>`).join("")}</div>
       <div class="seg" role="group" aria-label="Kind">${Object.entries(KINDS).map(([k, l]) => `<button type="button" class="chip" data-pick-kind="${k}" aria-pressed="${e.kind === k}">${l}</button>`).join("")}</div>
@@ -405,6 +482,9 @@
         ${others.map(c => `<label class="check" style="justify-content:space-between"><span>${esc(c.summaryOverride || c.summary)}</span>
         <select data-cal="${esc(c.id)}"><option value="">Hidden</option>${Object.entries(PEOPLE).map(([k, p]) => `<option value="${k}" ${extra[c.id] === k ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>`).join("") || '<p class="muted small">None.</p>'}</div>` : ""}
       <div class="note"><b>The crest.</b> ${esc(CREST.replace(/^The Vishnoi crest — /, ""))}</div>
+      <div><b class="small">Family editing</b><p class="muted small">${token() ? "On — everyone with the PIN can add and change events." : "Off — paste the family editing key once (a GitHub token for this repo only) and everyone with the PIN can edit."}</p>
+        <label>Family editing key<input type="password" name="ghtoken" value="${esc(token())}" autocomplete="off" placeholder="github_pat_…"></label>
+        <div class="seg" style="margin-top:6px"><button type="button" class="btn ghost sm" data-forget>🔒 Lock this device</button></div></div>
       <div><b class="small">Family photos</b><p class="muted small">Shown in the banner. Kept on this device only — never uploaded or committed.</p>
         <div class="thumbs">${pref.get("photos", []).map((p, i) => `<figure><img src="${p.src || p}" alt=""><button type="button" data-rmphoto="${i}" aria-label="Remove photo">✕</button></figure>`).join("")}</div>
         <label class="btn ghost sm" style="flex-direction:row;margin-top:6px;align-self:flex-start">＋ Add photos<input type="file" accept="image/*" multiple hidden data-addphotos></label></div>
@@ -414,10 +494,14 @@
       <div class="acts"><button value="close" class="btn ghost sm">Close</button><button type="button" class="btn sm" data-save-settings>Save</button></div>`;
     body.querySelector("[data-save-settings]").onclick = () => {
       S.workEmail = body.querySelector("[name=work]").value.trim(); pref.set("workEmail", S.workEmail);
+      const tk = body.querySelector("[name=ghtoken]").value.trim(), had = token();
+      if (tk !== had) { pref.set("ghToken", tk); shared.token = tk;
+        if (tk && S.mode === "shared") { dlg.close(); status("Saving the editing key for the family…"); return mutate(l => l).then(() => status("Editing switched on for everyone with the PIN ✓")).catch(err => status(err.message)); } }
       const ex = {}; body.querySelectorAll("[data-cal]").forEach(s => { if (s.value) ex[s.dataset.cal] = s.value; }); pref.set("extraCals", ex);
       dlg.close(); S.mode === "google" ? loadGoogle() : render();
     };
     body.querySelector("[data-export]").onclick = exportICS;
+    body.querySelector("[data-forget]").onclick = () => { ["pin", "ghToken"].forEach(k => pref.set(k, "")); location.reload(); };
     body.querySelector("[data-addphotos]").onchange = async ev => {
       const list = pref.get("photos", []);
       for (const f of ev.target.files) { try { list.push(await resizePhoto(f)); } catch {} }
@@ -513,32 +597,43 @@
   // ── built-in family data, encrypted: the repo is public, so it ships as ciphertext and opens
   //    with the family passphrase (remembered on this device if asked). ─────────────────────
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  async function decryptSeed(box, phrase) {
+  async function deriveAes(phrase, saltB64, iter) {
     const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(phrase), "PBKDF2", false, ["deriveKey"]);
-    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(box.salt), iterations: box.iter }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(saltB64), iterations: iter }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function decryptSeed(box, phrase) {
+    const key = await deriveAes(phrase, box.salt, box.iter);
     const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(box.iv), additionalData: new TextEncoder().encode(box.aad) }, key, b64(box.ct));
     return JSON.parse(new TextDecoder().decode(pt));
   }
-  function useSeed(seed) { window.FAMILY_SEED = seed; loadLocal(); $("#hero").innerHTML = ""; status(C.googleClientId ? "" : "Family data · this device"); render(); }
+  function useSeed(seed) {
+    window.FAMILY_SEED = seed; loadLocal(); $("#hero").innerHTML = ""; render();
+    if (sharedReady()) loadShared().catch(err => status("Couldn't reach the shared calendar: " + err.message));
+  }
   async function unlockFlow() {
-    if (window.FAMILY_SEED || !crypto?.subtle) return;
+    if (window.FAMILY_SEED) return; // local preview build
+    if (!crypto?.subtle) return;
     let box; try { const r = await fetch("family-data.enc.json", { cache: "no-cache" }); if (!r.ok) return; box = await r.json(); } catch { return; }
-    const saved = pref.get("passphrase", "");
-    if (saved) { try { return useSeed(await decryptSeed(box, saved)); } catch { pref.set("passphrase", ""); } }
-    body.innerHTML = `<h2>Welcome home</h2><p class="muted small">The family calendar is locked. Enter the family passphrase to open it.</p>
-      <label>Family passphrase<input type="password" name="phrase" autocomplete="current-password" autocapitalize="none" spellcheck="false"></label>
-      <label class="check"><input type="checkbox" name="remember" checked> Remember on this device</label>
-      <p class="small" data-err hidden style="color:#DC2626">That passphrase didn't open it — check the spelling and dashes.</p>
-      <div class="acts"><button value="cancel" class="btn ghost sm" formnovalidate>Not now</button><button type="button" class="btn sm" data-unlock>Open</button></div>`;
+    const saved = pref.get("pin", "");
+    if (saved) { try { const seed = await decryptSeed(box, saved); S.pin = saved; return useSeed(seed); } catch { pref.set("pin", ""); } }
+    body.innerHTML = `<div class="pin"><img src="crest.png" alt="" class="pin-crest"><h2>The Vishnoi Family</h2><p class="muted small">Enter the family PIN</p>
+      <input class="pin-in" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="Family PIN">
+      <label class="check" style="justify-content:center"><input type="checkbox" name="remember" checked> Remember on this device</label>
+      <p class="small" data-err hidden style="color:#DC2626">That PIN didn't open it.</p>
+      <p class="muted small">The PIN keeps casual visitors out — it isn't strong security.</p>
+      <button type="button" class="btn" data-unlock style="justify-content:center">Open</button></div>`;
     const go = async () => {
-      const btn = body.querySelector("[data-unlock]"), phrase = body.elements.phrase.value.trim().toLowerCase();
+      const btn = body.querySelector("[data-unlock]"), pin = body.elements.pin.value.replace(/\D/g, "");
+      if (!pin) return;
       btn.disabled = true; btn.textContent = "Opening…";
-      try { const seed = await decryptSeed(box, phrase); if (body.elements.remember.checked) pref.set("passphrase", phrase); dlg.close(); useSeed(seed); }
-      catch { body.querySelector("[data-err]").hidden = false; btn.disabled = false; btn.textContent = "Open"; }
+      try { const seed = await decryptSeed(box, pin); S.pin = pin; if (body.elements.remember.checked) pref.set("pin", pin); dlg.close(); useSeed(seed); }
+      catch { body.querySelector("[data-err]").hidden = false; body.elements.pin.value = ""; body.elements.pin.focus(); btn.disabled = false; btn.textContent = "Open"; }
     };
     body.querySelector("[data-unlock]").onclick = go;
-    body.elements.phrase.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
-    dlg.showModal(); body.elements.phrase.focus();
+    body.elements.pin.oninput = () => { if (body.elements.pin.value.replace(/\D/g, "").length === 4) go(); };
+    body.elements.pin.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+    dlg.oncancel = e => e.preventDefault(); // the PIN screen can't be dismissed with Esc
+    dlg.showModal(); body.elements.pin.focus();
   }
 
   loadLocal();
@@ -546,5 +641,7 @@
   render();
   initGoogle();
   unlockFlow();
+  const refresh = () => { if (S.mode === "shared" && !dlg.open && !document.hidden) loadShared().catch(() => {}); };
+  setInterval(refresh, 90000); document.addEventListener("visibilitychange", refresh);
   window.__vfc = { S, zoned, span, parseICS, decryptSeed }; // for tests
 })();

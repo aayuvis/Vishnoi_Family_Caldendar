@@ -19,13 +19,29 @@ wreath, **German oak** (the years in Germany) and California poppies (where Ahan
 a compass star for the travellers. Motto: **प्रज्ञा · श्रम · स्नेह** (*Prajñā · Śrama · Sneha*):
 *think wisely, work hard, care for one another*.
 
+## Opening it: family PIN, no sign-in
+
+Open **https://aayuvis.github.io/Vishnoi_Family_Caldendar/** and enter the family PIN. The device can
+remember it. Everything loads: trips, Ahana's milestones and photos.
+
+**Editing for everyone:** paste the *family editing key* in ⚙️ Settings **once, on any device**. This is a
+fine-grained GitHub token for **this repository only**, with permission **Contents: read and write**.
+From then on, everyone with the PIN can add, change and delete events. Each save is encrypted in the
+browser and committed to `docs/shared-data.enc.json` with a generic message, and the key travels inside
+that encrypted file. Other devices pick changes up within ~90 s or on refresh. Revoke the token on
+GitHub to switch editing off.
+
+**What the PIN is and isn't:** it keeps casual visitors out. Because this repo is public and a 4-digit
+PIN has only 10,000 combinations, a determined person could crack it offline (each guess is slowed by
+1,000,000 PBKDF2 rounds). For real security, use a longer PIN, or make the repo private (GitHub Pages
+from a private repo needs a paid plan).
+
 ## Privacy model (this repo is public)
 
-- **Your trips, Ahana's milestones and the photos are built in, encrypted.** `docs/family-data.enc.json`
-  is AES-256-GCM ciphertext. The site asks once for the **family passphrase** and can remember it on
-  that device. To change the data or the passphrase, edit `trips.json`/`family.json` (or
-  `travel-calendar/passphrase.txt`), run `python travel-calendar/build_seed.py photo.jpg@"x% y%" …`,
-  then commit the new `.enc.json`.
+- **Built-in data is encrypted.** `docs/family-data.enc.json` (photos, wins, starting events) and
+  `docs/shared-data.enc.json` (live events) are AES-256-GCM, with a key derived from the PIN. To change
+  the PIN, put it in `travel-calendar/passphrase.txt` (gitignored), run `build_seed.py`, delete
+  `shared-data.enc.json` (the next save recreates it from the seed), and commit.
 
 - **No family data is committed.** Trips, Ahana's items, photos, e-mail addresses and keys are all
   gitignored. Only `*.example.json` files show the format.

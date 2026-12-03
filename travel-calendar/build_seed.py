@@ -39,7 +39,7 @@ if phrase:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
     from cryptography.hazmat.primitives import hashes
-    salt, iv, rounds = os.urandom(16), os.urandom(12), 600_000
+    salt, iv, rounds = os.urandom(16), os.urandom(12), 1_000_000
     key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=rounds).derive(phrase.encode())
     ct = AESGCM(key).encrypt(iv, json.dumps(seed, ensure_ascii=False).encode(), b"vishnoi-family-v1")
     b64 = lambda x: base64.b64encode(x).decode()
